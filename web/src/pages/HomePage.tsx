@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { EmptyState, ListRow, PageHeader } from "@freeappstore/sdk/ui";
-import { NavButton } from "../components/ui";
+import { NavButton, VisuallyHidden } from "../components/ui";
 import { balancesByPerson, formatMoney, formatSigned, type PersonBalance, totals } from "../lib/balances";
 import { ROUTES, type Navigate } from "../routes";
 import { loadIous } from "../storage/ious";
@@ -29,7 +29,10 @@ export function HomePage({ navigate }: { navigate: Navigate }) {
   if (ious.length === 0) {
     return (
       <>
+        {/* The top bar already shows the name; keep the h1 for screen readers and Shell's focus-on-navigate. */}
+      <VisuallyHidden>
         <PageHeader title="PayBack" />
+      </VisuallyHidden>
         {/* Pull EmptyState's fixed 3rem padding in on short landscape phones so Home fits without scrolling. */}
         <div className="[@media(max-height:480px)]:-my-8">
           <EmptyState
@@ -51,7 +54,10 @@ export function HomePage({ navigate }: { navigate: Navigate }) {
 
   return (
     <>
-      <PageHeader title="PayBack" />
+      {/* The top bar already shows the name; keep the h1 for screen readers and Shell's focus-on-navigate. */}
+      <VisuallyHidden>
+        <PageHeader title="PayBack" />
+      </VisuallyHidden>
 
       <section aria-labelledby="net-label" className="rounded-lg border border-line bg-card p-5 shadow-sm">
         <h2 id="net-label" className="text-lg font-semibold text-muted">

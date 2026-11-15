@@ -185,7 +185,7 @@ export function AddIouPage({
         <div className="flex flex-wrap gap-3">
           <button
             type="submit"
-            className="inline-flex min-h-11 items-center justify-center rounded-sm border border-accent bg-accent px-4 py-2 font-semibold text-paper hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className="inline-flex min-h-11 items-center justify-center rounded-sm border border-primary bg-primary px-4 py-2 font-semibold text-on-primary hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             Save IOU
           </button>

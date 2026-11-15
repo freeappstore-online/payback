@@ -14,6 +14,9 @@
   --color-panel-glass: var(--panel-glass, var(--panel));
   --color-popover: var(--popover, var(--paper));
   --color-card: var(--card, var(--paper));
+  --color-primary: var(--primary, var(--accent));
+  --color-primary-hover: var(--primary-hover, var(--accent-hover));
+  --color-on-primary: var(--on-primary, var(--paper));
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft, var(--accent));
   --color-accent-deep: var(--accent-deep, var(--accent));
@@ -70,6 +73,10 @@
   --panel-glass: rgba(255, 255, 255, 0.72);
   --popover: var(--paper);
   --card: var(--paper);
+  /* Primary buttons: light green fill, dark green text (7.3:1; hover 6.3:1). */
+  --primary: #7bdc93;
+  --primary-hover: #5fcf7c;
+  --on-primary: #0f3d1f;
   /* Soft green rising from the bottom of the page into white. */
   --page-bg: linear-gradient(to top, var(--accent-soft), var(--paper) 75%);
   --scrim: rgba(0, 0, 0, 0.5);
@@ -110,6 +117,9 @@
   --paper-deep: #08100b;
   --panel-glass: rgba(26, 26, 26, 0.8);
   --card: var(--panel);
+  --primary: #4ade80;
+  --primary-hover: #86efac;
+  --on-primary: #0f3d1f;
   --page-bg: var(--paper);
   --accent: #4ade80;
   --accent-soft: #0b2e1a;

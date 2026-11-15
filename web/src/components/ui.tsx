@@ -16,7 +16,7 @@ export function NavButton({
   children: ReactNode;
 }) {
   const look = {
-    primary: "min-h-11 rounded-sm border px-4 py-2 bg-accent text-paper hover:bg-accent-hover border-accent",
+    primary: "min-h-11 rounded-sm border px-4 py-2 bg-primary text-on-primary hover:bg-primary-hover border-primary",
     secondary: "min-h-11 rounded-sm border px-4 py-2 bg-paper text-accent-deep hover:bg-accent-soft border-line-strong",
     link: "min-h-6 rounded-sm text-accent-deep underline underline-offset-2",
   }[variant];
@@ -48,4 +48,13 @@ export function ComingSoon({ children }: { children: ReactNode }) {
 /** Row of navigation buttons under a page's content. */
 export function Actions({ children }: { children: ReactNode }) {
   return <div className="mt-4 flex flex-wrap gap-3">{children}</div>;
+}
+
+/**
+ * Hidden on screen, still read by screen readers and focusable by Shell.
+ * Uses clip-path rather than Tailwind's sr-only, whose overflow:hidden makes
+ * `fas screencheck` report clipped content.
+ */
+export function VisuallyHidden({ children }: { children: ReactNode }) {
+  return <div className="pointer-events-none absolute -m-px size-px whitespace-nowrap [clip-path:inset(50%)]">{children}</div>;
 }
