@@ -1,0 +1,21 @@
+{
+  "name": "payback",
+  "private": true,
+  "packageManager": "pnpm@10.30.3",
+  "engines": {
+    "node": ">=22"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild",
+      "sharp"
+    ]
+  },
+  "scripts": {
+    "dev": "pnpm --filter @payback/web dev",
+    "build": "pnpm --filter @payback/web build",
+    "preview": "pnpm --filter @payback/web preview",
+    "typecheck": "pnpm --filter @payback/web exec tsc -b",
+    "test": "pnpm --filter @payback/web test"
+  }
+}
