@@ -1,55 +1,55 @@
 import { useEffect, useState } from "react";
 import { initApp } from "@freeappstore/sdk";
-import { type NavItem, PageHeader, Shell } from "@freeappstore/sdk/ui";
+import { type NavItem, Shell } from "@freeappstore/sdk/ui";
+import { matchRoute, ROUTES } from "./routes";
+import { HomePage } from "./pages/HomePage";
+import { AddIouPage } from "./pages/AddIouPage";
+import { InterestPage } from "./pages/InterestPage";
+import { PersonPage } from "./pages/PersonPage";
+import { LoanPage } from "./pages/LoanPage";
+import { SettingsPage } from "./pages/SettingsPage";
+import { NotFoundPage } from "./pages/NotFoundPage";
 
-// "payback" is replaced by the CLI scaffold or deployment flow with this app's id.
 export const fas = initApp({ appId: "payback" });
 
-// The app's screens. Shell renders them as the navbar: a <nav> in its topbar
-// with the current screen highlighted, collapsing to a menu on phones.
-// Add one entry per primary screen; `title` becomes the browser tab title.
+// Primary screens only. Add an IOU, Interest, Person and Loan are detail
+// routes reached from buttons inside the screens.
 const NAV: NavItem[] = [
-  { label: "Home", href: "/", title: "payback" },
-  { label: "About", href: "/about", title: "About — payback" },
+  { label: "Home", href: ROUTES.home, title: "PayBack" },
+  { label: "Settings", href: ROUTES.settings, title: "Settings — PayBack" },
 ];
 
+const currentUrl = () => window.location.pathname + window.location.search;
+
 export default function App() {
-  const [path, setPath] = useState(() => window.location.pathname);
+  const [url, setUrl] = useState(currentUrl);
 
   // Keep the screen in step with the browser's back and forward buttons.
   useEffect(() => {
-    const sync = () => setPath(window.location.pathname);
+    const sync = () => setUrl(currentUrl());
     window.addEventListener("popstate", sync);
     return () => window.removeEventListener("popstate", sync);
   }, []);
 
-  // Nav clicks switch screens without a page load. Shell scrolls to the top
-  // and moves focus to the new screen's PageHeader.
+  // Client-side navigation. Shell scrolls to the top and focuses the new PageHeader.
   const navigate = (href: string) => {
     window.history.pushState(null, "", href);
-    setPath(window.location.pathname);
+    setUrl(currentUrl());
   };
 
+  const route = matchRoute(url.split("?")[0]);
+
   return (
-    <Shell app={fas} appName={"payback"} nav={NAV} onNavigate={navigate}>
-      <div className="mx-auto w-full max-w-3xl p-4 sm:p-8">
-        {path === "/about" ? <About /> : <Home />}
+    <Shell app={fas} appName="PayBack" nav={NAV} onNavigate={navigate}>
+      <div className="mx-auto w-full max-w-3xl p-4 lg:p-8">
+        {route.page === "home" && <HomePage navigate={navigate} />}
+        {route.page === "addIou" && <AddIouPage key={url} navigate={navigate} />}
+        {route.page === "interest" && <InterestPage navigate={navigate} />}
+        {route.page === "person" && <PersonPage name={route.name} navigate={navigate} />}
+        {route.page === "loan" && <LoanPage id={route.id} navigate={navigate} />}
+        {route.page === "settings" && <SettingsPage />}
+        {route.page === "notFound" && <NotFoundPage navigate={navigate} />}
       </div>
     </Shell>
-  );
-}
-
-function Home() {
-  return <PageHeader title={"Welcome to payback"} description="Edit web/src/App.tsx to get started." />;
-}
-
-function About() {
-  return (
-    <>
-      <PageHeader title="About" />
-      <p style={{ color: "var(--muted)" }}>
-        payback is a free app on <a href="https://freeappstore.online">FreeAppStore</a>.
-      </p>
-    </>
   );
 }

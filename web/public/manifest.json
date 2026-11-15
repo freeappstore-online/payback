@@ -1,10 +1,10 @@
 {
-  "name": "payback",
-  "short_name": "payback",
+  "name": "PayBack",
+  "short_name": "PayBack",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",
-  "theme_color": "#2563eb",
+  "theme_color": "#15803d",
   "orientation": "any",
   "id": "/",
   "scope": "/",
