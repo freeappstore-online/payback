@@ -1,0 +1,64 @@
+import type { Iou } from "../types/iou";
+
+// Work in whole cents so sums like 0.1 + 0.2 don't drift.
+const toCents = (amount: number) => Math.round(amount * 100);
+
+/** Positive when the IOU is money owed to the user, negative when the user owes it. Paid IOUs count as 0. */
+const signedCents = (iou: Iou) => (iou.paid ? 0 : iou.direction === "owesMe" ? 1 : -1) * toCents(iou.amount);
+
+export interface Totals {
+  owedToMe: number;
+  iOwe: number;
+  /** owedToMe − iOwe: positive means the user is owed money overall. */
+  net: number;
+}
+
+/** Totals across all open (unpaid) IOUs. */
+export function totals(ious: Iou[]): Totals {
+  let owedToMe = 0;
+  let iOwe = 0;
+  for (const iou of ious) {
+    const c = signedCents(iou);
+    if (c > 0) owedToMe += c;
+    else iOwe -= c;
+  }
+  return { owedToMe: owedToMe / 100, iOwe: iOwe / 100, net: (owedToMe - iOwe) / 100 };
+}
+
+export interface PersonBalance {
+  /** Name as first entered. */
+  name: string;
+  /** Positive: they owe the user. Negative: the user owes them. */
+  balance: number;
+  openCount: number;
+}
+
+/**
+ * One entry per person (names matched ignoring case and surrounding spaces),
+ * biggest open balance first, settled people last.
+ */
+export function balancesByPerson(ious: Iou[]): PersonBalance[] {
+  const people = new Map<string, { name: string; cents: number; openCount: number }>();
+  for (const iou of ious) {
+    const key = iou.person.trim().toLowerCase();
+    const entry = people.get(key) ?? { name: iou.person.trim(), cents: 0, openCount: 0 };
+    entry.cents += signedCents(iou);
+    if (!iou.paid) entry.openCount += 1;
+    people.set(key, entry);
+  }
+  return [...people.values()]
+    .map(({ name, cents, openCount }) => ({ name, balance: cents / 100, openCount }))
+    .sort((a, b) => Math.abs(b.balance) - Math.abs(a.balance) || a.name.localeCompare(b.name));
+}
+
+const moneyFormat = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** Format an amount for display, without a sign or currency symbol. */
+export const formatMoney = (amount: number) => moneyFormat.format(Math.abs(amount));
+
+/** Today's date as YYYY-MM-DD in the user's own time zone. */
+export function todayIso(): string {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
