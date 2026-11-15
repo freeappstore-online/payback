@@ -25,6 +25,7 @@ function isIou(v: unknown): v is Iou {
     typeof v.date === "string" &&
     (v.direction === "owesMe" || v.direction === "iOwe") &&
     typeof v.paid === "boolean" &&
+    (v.paidDate === undefined || typeof v.paidDate === "string") &&
     (v.interest === undefined || isInterestPlan(v.interest))
   );
 }

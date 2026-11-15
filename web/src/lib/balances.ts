@@ -25,6 +25,9 @@ export function totals(ious: Iou[]): Totals {
   return { owedToMe: owedToMe / 100, iOwe: iOwe / 100, net: (owedToMe - iOwe) / 100 };
 }
 
+/** Names match ignoring case and surrounding spaces: "Alex " and "alex" are one person. */
+export const personKey = (name: string) => name.trim().toLowerCase();
+
 export interface PersonBalance {
   /** Name as first entered. */
   name: string;
@@ -40,7 +43,7 @@ export interface PersonBalance {
 export function balancesByPerson(ious: Iou[]): PersonBalance[] {
   const people = new Map<string, { name: string; cents: number; openCount: number }>();
   for (const iou of ious) {
-    const key = iou.person.trim().toLowerCase();
+    const key = personKey(iou.person);
     const entry = people.get(key) ?? { name: iou.person.trim(), cents: 0, openCount: 0 };
     entry.cents += signedCents(iou);
     if (!iou.paid) entry.openCount += 1;
@@ -59,6 +62,13 @@ export const formatMoney = (amount: number) => dollars.format(Math.abs(amount));
 /** "+$20.00" when owed to the user, "−$15.00" when the user owes, "$0.00" when settled. */
 export const formatSigned = (amount: number) =>
   `${amount > 0 ? "+" : amount < 0 ? "\u2212" : ""}${formatMoney(amount)}`;
+
+/** "2026-11-03" → "Nov 3, 2026", read as a local date (no time-zone shift). */
+export function formatDate(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  if (!y || !m || !d) return iso;
+  return new Date(y, m - 1, d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
 
 /** Today's date as YYYY-MM-DD in the user's own time zone. */
 export function todayIso(): string {

@@ -14,6 +14,7 @@
   --color-panel-glass: var(--panel-glass, var(--panel));
   --color-popover: var(--popover, var(--paper));
   --color-card: var(--card, var(--paper));
+  --font-body: "Manrope", system-ui, sans-serif;
   --color-primary: var(--primary, var(--accent));
   --color-primary-hover: var(--primary-hover, var(--accent-hover));
   --color-on-primary: var(--on-primary, var(--paper));

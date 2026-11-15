@@ -1,7 +1,7 @@
 import { type FormEvent, useRef, useState } from "react";
 import { PageHeader, useDocumentTitle, useToast } from "@freeappstore/sdk/ui";
 import { Actions, NavButton } from "../components/ui";
-import { formatMoney, todayIso } from "../lib/balances";
+import { formatMoney, personKey, todayIso } from "../lib/balances";
 import { ROUTES, type Navigate } from "../routes";
 import { addIou } from "../storage/ious";
 import type { IouDirection } from "../types/iou";
@@ -17,10 +17,19 @@ export interface IouDraft {
 
 export const emptyDraft = (): IouDraft => ({ person: "", amount: "", note: "", date: todayIso(), direction: "owesMe" });
 
-/** The Home buttons link to /add?direction=owesMe|iOwe to preset the direction. */
-export function presetDirection(url: string): IouDirection | null {
-  const value = new URLSearchParams(url.split("?")[1] ?? "").get("direction");
-  return value === "owesMe" || value === "iOwe" ? value : null;
+/**
+ * Links can preset the form: /add?direction=owesMe|iOwe (Home buttons) and
+ * /add?person=Name (Person page). Returns the draft with those applied.
+ */
+export function applyPreset(draft: IouDraft, url: string): IouDraft {
+  const params = new URLSearchParams(url.split("?")[1] ?? "");
+  let next = draft;
+  const person = params.get("person")?.trim();
+  // A different person means a different IOU: start fresh rather than mixing in someone else's half-typed values.
+  if (person && personKey(person) !== personKey(draft.person)) next = { ...emptyDraft(), person };
+  const direction = params.get("direction");
+  if ((direction === "owesMe" || direction === "iOwe") && direction !== next.direction) next = { ...next, direction };
+  return next;
 }
 
 type Errors = Partial<Record<"person" | "amount" | "date", string>>;

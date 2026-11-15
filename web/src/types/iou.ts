@@ -23,5 +23,7 @@ export interface Iou {
   date: string;
   direction: IouDirection;
   paid: boolean;
+  /** ISO date (YYYY-MM-DD) it was marked paid. Only set while `paid` is true. */
+  paidDate?: string;
   interest?: InterestPlan;
 }
