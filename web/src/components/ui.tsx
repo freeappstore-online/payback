@@ -5,11 +5,14 @@ export function NavButton({
   href,
   onNavigate,
   variant = "secondary",
+  className = "",
   children,
 }: {
   href: string;
   onNavigate: (href: string) => void;
   variant?: "primary" | "secondary" | "link";
+  /** Extra layout classes, e.g. "w-full". */
+  className?: string;
   children: ReactNode;
 }) {
   const look = {
@@ -26,7 +29,7 @@ export function NavButton({
         e.preventDefault();
         onNavigate(href);
       }}
-      className={`inline-flex items-center justify-center font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${look}`}
+      className={`inline-flex items-center justify-center font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${look} ${className}`}
     >
       {children}
     </a>

@@ -51,10 +51,14 @@ export function balancesByPerson(ious: Iou[]): PersonBalance[] {
     .sort((a, b) => Math.abs(b.balance) - Math.abs(a.balance) || a.name.localeCompare(b.name));
 }
 
-const moneyFormat = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
-/** Format an amount for display, without a sign or currency symbol. */
-export const formatMoney = (amount: number) => moneyFormat.format(Math.abs(amount));
+/** "$20.00": the size of an amount, without a sign. */
+export const formatMoney = (amount: number) => dollars.format(Math.abs(amount));
+
+/** "+$20.00" when owed to the user, "−$15.00" when the user owes, "$0.00" when settled. */
+export const formatSigned = (amount: number) =>
+  `${amount > 0 ? "+" : amount < 0 ? "\u2212" : ""}${formatMoney(amount)}`;
 
 /** Today's date as YYYY-MM-DD in the user's own time zone. */
 export function todayIso(): string {

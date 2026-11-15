@@ -29,17 +29,43 @@ function isIou(v: unknown): v is Iou {
   );
 }
 
+/** Where unreadable saved data is copied before the app starts fresh. */
+export const BACKUP_KEY = "payback:v1:broken";
+
+/** Keep a copy of data we couldn't fully read, so the next save doesn't destroy it. */
+function backUp(raw: string) {
+  try {
+    localStorage.setItem(BACKUP_KEY, raw);
+  } catch {
+    // Storage is full or blocked; nothing more we can do without losing the app.
+  }
+}
+
 /**
- * Read every saved IOU. Missing, unreadable or malformed data gives an empty
- * list; individual broken entries are skipped so one bad row can't hide the rest.
+ * Read every saved IOU. Missing data gives an empty list. If the data can't be
+ * read (bad JSON, not a list, or some entries malformed), the raw text is first
+ * copied to BACKUP_KEY; valid entries are still returned so one bad row can't
+ * hide the rest. The backup holds the most recent unreadable copy.
  */
 export function loadIous(): Iou[] {
+  let raw: string | null;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter(isIou) : [];
+    raw = localStorage.getItem(STORAGE_KEY);
   } catch {
+    return []; // Storage blocked (e.g. some private modes).
+  }
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      backUp(raw);
+      return [];
+    }
+    const valid = parsed.filter(isIou);
+    if (valid.length !== parsed.length) backUp(raw);
+    return valid;
+  } catch {
+    backUp(raw);
     return [];
   }
 }
