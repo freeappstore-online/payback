@@ -1,10 +1,9 @@
-import { useState } from "react";
 import { EmptyState, ListRow, PageHeader, useToast } from "@freeappstore/sdk/ui";
 import { Initials, balanceTone } from "../components/person";
-import { ActionButton, NavButton, VisuallyHidden } from "../components/ui";
+import { ActionButton, IousPending, NavButton, VisuallyHidden } from "../components/ui";
 import { balancesByPerson, formatMoney, formatSigned, type PersonBalance, totals } from "../lib/balances";
 import { ROUTES, type Navigate } from "../routes";
-import { loadIous } from "../storage/ious";
+import { useIous } from "../storage/useIous";
 
 function personLine(p: PersonBalance) {
   const who = p.balance > 0 ? "Owes you" : p.balance < 0 ? "You owe" : "Settled up";
@@ -13,8 +12,21 @@ function personLine(p: PersonBalance) {
 
 export function HomePage({ navigate }: { navigate: Navigate }) {
   // Read fresh on every visit to Home; totals are always derived, never stored.
-  const [ious] = useState(loadIous);
+  const { state, retry } = useIous();
   const toast = useToast();
+
+  if (state.status !== "ready") {
+    return (
+      <>
+        <VisuallyHidden>
+          <PageHeader title="PayBack" />
+        </VisuallyHidden>
+        <IousPending state={state} onRetry={retry} />
+      </>
+    );
+  }
+
+  const { ious } = state;
 
   if (ious.length === 0) {
     return (

@@ -1,5 +1,7 @@
 import type React from "react";
 import type { ReactNode } from "react";
+import { Spinner } from "@freeappstore/sdk/ui";
+import type { IousState } from "../storage/useIous";
 
 type Variant = "primary" | "secondary" | "danger" | "link";
 
@@ -60,6 +62,26 @@ export function ComingSoon({ children }: { children: ReactNode }) {
     <p className="rounded border border-line bg-accent-soft px-4 py-3 text-ink">
       <strong className="text-accent-deep">Coming soon.</strong> {children}
     </p>
+  );
+}
+
+/** What a screen shows until its saved IOUs are ready: a spinner, or the error with a retry. */
+export function IousPending({ state, onRetry }: { state: Exclude<IousState, { status: "ready" }>; onRetry: () => void }) {
+  if (state.status === "loading") {
+    return (
+      <div role="status" className="flex items-center justify-center gap-3 p-8 text-muted">
+        <Spinner size={20} />
+        Loading your IOUs…
+      </div>
+    );
+  }
+  return (
+    <div role="alert" className="rounded-lg border border-danger bg-danger-soft p-4 text-danger">
+      <p className="font-semibold">Couldn't load your IOUs. {state.message}</p>
+      <ActionButton className="mt-3" onClick={onRetry}>
+        Try again
+      </ActionButton>
+    </div>
   );
 }
 

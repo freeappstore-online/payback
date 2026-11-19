@@ -13,6 +13,30 @@
         "updates": "prompt-with-busy-guards",
         "offline": "shell-only"
       }
+    },
+    "persistence": {
+      "version": "1.0.1",
+      "files": {
+        "fas-capabilities/persistence.ts": "e731b01c47bc4cf2bfab8fef037671513f1b6412b875eb7e757685916a13299b",
+        "fas-capabilities/persistence.md": "2679678ca4dc8c15684cf70884e1e1a5b2784c42e32ba639f23fc2c80417603d"
+      },
+      "metadata": {
+        "data": "device-local",
+        "account": "private-per-account:fas.kv",
+        "shared": "public-read:fas.collections",
+        "roomRestricted": "backend-http:data-rooms"
+      }
+    },
+    "backup": {
+      "version": "1.0.2",
+      "files": {
+        "fas-capabilities/backup.ts": "669710278aff46e2a9dab59f42aad28b61ddd5f0e120c59f2c5a8cf013f32b1d",
+        "fas-capabilities/backup.md": "e476f13df9908b03a48bc02030177eeeb6223a529fcbf7af6846f211cbe2452f"
+      },
+      "metadata": {
+        "data": "device-only",
+        "import": "explicit-merge-or-replace"
+      }
     }
   }
 }

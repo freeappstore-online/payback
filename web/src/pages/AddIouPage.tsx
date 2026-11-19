@@ -3,7 +3,7 @@ import { PageHeader, useDocumentTitle, useToast } from "@freeappstore/sdk/ui";
 import { Actions, NavButton } from "../components/ui";
 import { formatMoney, personKey, todayIso } from "../lib/balances";
 import { ROUTES, type Navigate } from "../routes";
-import { addIou } from "../storage/ious";
+import { addIou, storageProblem } from "../storage/ious";
 import type { IouDirection } from "../types/iou";
 
 /** Unsaved form values. App keeps this so it survives a trip to the Interest page. */
@@ -66,8 +66,12 @@ export function AddIouPage({
     if (key in errors) setErrors((e) => ({ ...e, [key]: undefined }));
   };
 
-  const onSubmit = (e: FormEvent) => {
+  // Blocks a second Enter or click from saving the same IOU twice.
+  const saving = useRef(false);
+
+  const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (saving.current) return;
     const found = validate(draft);
     setErrors(found);
     const firstInvalid = (["person", "amount", "date"] as const).find((k) => found[k]);
@@ -77,10 +81,12 @@ export function AddIouPage({
     }
     const amount = Math.round(Number(draft.amount.replace(",", ".")) * 100) / 100;
     const person = draft.person.trim();
-    try {
-      addIou({ person, amount, note: draft.note.trim(), date: draft.date, direction: draft.direction, paid: false });
-    } catch {
-      toast.show("Couldn't save. Your browser may be blocking storage or be out of space.", { variant: "error" });
+    saving.current = true;
+    const saved = await addIou({ person, amount, note: draft.note.trim(), date: draft.date, direction: draft.direction, paid: false });
+    saving.current = false;
+    if (!saved.ok) {
+      // The form keeps what was typed so the user can try again.
+      toast.show(`Couldn't save this IOU. ${storageProblem(saved.reason)}`, { variant: "error" });
       return;
     }
     toast.show(

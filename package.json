@@ -17,5 +17,8 @@
     "preview": "pnpm --filter @payback/web preview",
     "typecheck": "pnpm --filter @payback/web exec tsc -b",
     "test": "pnpm --filter @payback/web test"
+  },
+  "dependencies": {
+    "@freeappstore/sdk": "^0.16.57"
   }
 }

@@ -1,13 +1,13 @@
 import { type ReactNode, useRef, useState } from "react";
 import { ConfirmDialog, EmptyState, PageHeader, useDocumentTitle, useToast } from "@freeappstore/sdk/ui";
 import { Initials, balanceTone } from "../components/person";
-import { ActionButton, NavButton } from "../components/ui";
+import { ActionButton, IousPending, NavButton } from "../components/ui";
 import { formatDate, formatMoney, formatSigned, personKey, todayIso, totals } from "../lib/balances";
 import { ROUTES, type Navigate } from "../routes";
-import { deleteIou, loadIous, updateIou } from "../storage/ious";
+import { deleteIou, storageProblem, updateIou } from "../storage/ious";
+import { useIous } from "../storage/useIous";
 import type { Iou } from "../types/iou";
-
-const forPerson = (name: string) => loadIous().filter((i) => personKey(i.person) === personKey(name));
+import type { StorageResult } from "@freeappstore/sdk/persist";
 
 /** Signed amount from the user's side: + they owe you, − you owe them. */
 const signed = (iou: Iou) => (iou.direction === "owesMe" ? iou.amount : -iou.amount);
@@ -16,7 +16,8 @@ const label = (iou: Iou) => iou.note || (iou.direction === "owesMe" ? "Money the
 
 export function PersonPage({ name, navigate }: { name: string; navigate: Navigate }) {
   const toast = useToast();
-  const [ious, setIous] = useState(() => forPerson(name));
+  const { state, reload, retry } = useIous();
+  const ious = state.status === "ready" ? state.ious.filter((i) => personKey(i.person) === personKey(name)) : [];
   const [toDelete, setToDelete] = useState<Iou | null>(null);
   const openHeading = useRef<HTMLHeadingElement>(null);
   const paidSummary = useRef<HTMLElement>(null);
@@ -25,42 +26,62 @@ export function PersonPage({ name, navigate }: { name: string; navigate: Navigat
   const displayName = name.trim() || ious[0]?.person.trim() || "Unknown";
   useDocumentTitle(`${displayName} — PayBack`);
 
-  const refresh = () => setIous(forPerson(name));
+  // Blocks a second press while a change is still being saved.
+  const saving = useRef(false);
 
   /** Save a change; report failure instead of pretending it worked. */
-  const save = (action: () => unknown, success: string) => {
+  const save = async (action: () => Promise<StorageResult<unknown>>, success: string) => {
+    if (saving.current) return false;
+    saving.current = true;
     try {
-      action();
-    } catch {
-      toast.show("Couldn't save. Your browser may be blocking storage or be out of space.", { variant: "error" });
-      return false;
+      const result = await action();
+      if (!result.ok) {
+        toast.show(`Couldn't save. ${storageProblem(result.reason)}`, { variant: "error" });
+        return false;
+      }
+      await reload();
+      // No value means the IOU had already gone, for example deleted in another tab.
+      if (!result.value) {
+        toast.show("That IOU is no longer on this device.", { variant: "error" });
+        return false;
+      }
+      toast.show(success, { variant: "success" });
+      return true;
+    } finally {
+      saving.current = false;
     }
-    refresh();
-    toast.show(success, { variant: "success" });
-    return true;
   };
 
-  const markPaid = (iou: Iou) => {
-    if (save(() => updateIou(iou.id, { paid: true, paidDate: todayIso() }), `Marked paid: ${label(iou)} (${formatMoney(iou.amount)})`)) {
+  const markPaid = async (iou: Iou) => {
+    if (await save(() => updateIou(iou.id, { paid: true, paidDate: todayIso() }), `Marked paid: ${label(iou)} (${formatMoney(iou.amount)})`)) {
       // The button just disappeared; keep keyboard focus nearby.
       openHeading.current?.focus();
     }
   };
 
-  const undoPaid = (iou: Iou) => {
-    if (save(() => updateIou(iou.id, { paid: false, paidDate: undefined }), `Moved back to open: ${label(iou)}`)) {
+  const undoPaid = async (iou: Iou) => {
+    if (await save(() => updateIou(iou.id, { paid: false, paidDate: undefined }), `Moved back to open: ${label(iou)}`)) {
       openHeading.current?.focus();
     }
   };
 
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
     const iou = toDelete;
     setToDelete(null);
     if (!iou) return;
-    if (save(() => deleteIou(iou.id), `Deleted: ${label(iou)}`)) (iou.paid ? paidSummary : openHeading).current?.focus();
+    if (await save(() => deleteIou(iou.id), `Deleted: ${label(iou)}`)) (iou.paid ? paidSummary : openHeading).current?.focus();
   };
 
   const addHref = `${ROUTES.addIou}?person=${encodeURIComponent(displayName)}`;
+
+  if (state.status !== "ready") {
+    return (
+      <>
+        <PageHeader title={displayName} />
+        <IousPending state={state} onRetry={retry} />
+      </>
+    );
+  }
 
   if (ious.length === 0) {
     return (
@@ -118,7 +139,7 @@ export function PersonPage({ name, navigate }: { name: string; navigate: Navigat
         <ul className="flex flex-col gap-2">
           {open.map((iou) => (
             <IouCard key={iou.id} iou={iou} meta={`${formatDate(iou.date)} · ${iou.direction === "owesMe" ? "They owe you" : "You owe"}`}>
-              <ActionButton variant="primary" onClick={() => markPaid(iou)}>
+              <ActionButton variant="primary" onClick={() => void markPaid(iou)}>
                 Mark paid
               </ActionButton>
               <ActionButton variant="danger" onClick={() => setToDelete(iou)} aria-label={`Delete ${label(iou)}`}>
@@ -150,7 +171,7 @@ export function PersonPage({ name, navigate }: { name: string; navigate: Navigat
                 settled
                 meta={`${formatDate(iou.date)} · Paid ${iou.paidDate ? formatDate(iou.paidDate) : ""}`.trim()}
               >
-                <ActionButton onClick={() => undoPaid(iou)} aria-label={`Undo paid: ${label(iou)}`}>
+                <ActionButton onClick={() => void undoPaid(iou)} aria-label={`Undo paid: ${label(iou)}`}>
                   Undo
                 </ActionButton>
                 <ActionButton variant="danger" onClick={() => setToDelete(iou)} aria-label={`Delete ${label(iou)}`}>
@@ -168,7 +189,7 @@ export function PersonPage({ name, navigate }: { name: string; navigate: Navigat
         message={toDelete ? `“${label(toDelete)}” for ${formatMoney(toDelete.amount)} will be removed from this device. This can't be undone.` : ""}
         confirmLabel="Delete"
         variant="danger"
-        onConfirm={confirmDelete}
+        onConfirm={() => void confirmDelete()}
         onCancel={() => setToDelete(null)}
       />
     </>
