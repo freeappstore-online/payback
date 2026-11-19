@@ -25,6 +25,12 @@ export function totals(ious: Iou[]): Totals {
   return { owedToMe: owedToMe / 100, iOwe: iOwe / 100, net: (owedToMe - iOwe) / 100 };
 }
 
+/** Signed amount from the user's side: + they owe you, − you owe them. Ignores paid status. */
+export const signedAmount = (iou: Iou) => (iou.direction === "owesMe" ? iou.amount : -iou.amount);
+
+/** The IOU's note, or a plain description when it has none. */
+export const iouLabel = (iou: Iou) => iou.note || (iou.direction === "owesMe" ? "Money they owe you" : "Money you owe them");
+
 /** Names match ignoring case and surrounding spaces: "Alex " and "alex" are one person. */
 export const personKey = (name: string) => name.trim().toLowerCase();
 

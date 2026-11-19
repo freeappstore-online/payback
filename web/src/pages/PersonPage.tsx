@@ -1,22 +1,16 @@
 import { type ReactNode, useRef, useState } from "react";
-import { ConfirmDialog, EmptyState, PageHeader, useDocumentTitle, useToast } from "@freeappstore/sdk/ui";
+import { ConfirmDialog, EmptyState, PageHeader, useDocumentTitle } from "@freeappstore/sdk/ui";
 import { Initials, balanceTone } from "../components/person";
 import { ActionButton, IousPending, NavButton } from "../components/ui";
-import { formatDate, formatMoney, formatSigned, personKey, todayIso, totals } from "../lib/balances";
+import { formatDate, formatMoney, formatSigned, iouLabel as label, personKey, signedAmount as signed, todayIso, totals } from "../lib/balances";
 import { ROUTES, type Navigate } from "../routes";
-import { deleteIou, storageProblem, updateIou } from "../storage/ious";
-import { useIous } from "../storage/useIous";
+import { deleteIou, updateIou } from "../storage/ious";
+import { useIouSaver, useIous } from "../storage/useIous";
 import type { Iou } from "../types/iou";
-import type { StorageResult } from "@freeappstore/sdk/persist";
-
-/** Signed amount from the user's side: + they owe you, − you owe them. */
-const signed = (iou: Iou) => (iou.direction === "owesMe" ? iou.amount : -iou.amount);
-
-const label = (iou: Iou) => iou.note || (iou.direction === "owesMe" ? "Money they owe you" : "Money you owe them");
 
 export function PersonPage({ name, navigate }: { name: string; navigate: Navigate }) {
-  const toast = useToast();
   const { state, reload, retry } = useIous();
+  const save = useIouSaver(reload);
   const ious = state.status === "ready" ? state.ious.filter((i) => personKey(i.person) === personKey(name)) : [];
   const [toDelete, setToDelete] = useState<Iou | null>(null);
   const openHeading = useRef<HTMLHeadingElement>(null);
@@ -25,32 +19,6 @@ export function PersonPage({ name, navigate }: { name: string; navigate: Navigat
   // Use the spelling from the link (what Home shows) so it stays put as IOUs are deleted.
   const displayName = name.trim() || ious[0]?.person.trim() || "Unknown";
   useDocumentTitle(`${displayName} — PayBack`);
-
-  // Blocks a second press while a change is still being saved.
-  const saving = useRef(false);
-
-  /** Save a change; report failure instead of pretending it worked. */
-  const save = async (action: () => Promise<StorageResult<unknown>>, success: string) => {
-    if (saving.current) return false;
-    saving.current = true;
-    try {
-      const result = await action();
-      if (!result.ok) {
-        toast.show(`Couldn't save. ${storageProblem(result.reason)}`, { variant: "error" });
-        return false;
-      }
-      await reload();
-      // No value means the IOU had already gone, for example deleted in another tab.
-      if (!result.value) {
-        toast.show("That IOU is no longer on this device.", { variant: "error" });
-        return false;
-      }
-      toast.show(success, { variant: "success" });
-      return true;
-    } finally {
-      saving.current = false;
-    }
-  };
 
   const markPaid = async (iou: Iou) => {
     if (await save(() => updateIou(iou.id, { paid: true, paidDate: todayIso() }), `Marked paid: ${label(iou)} (${formatMoney(iou.amount)})`)) {
@@ -138,7 +106,7 @@ export function PersonPage({ name, navigate }: { name: string; navigate: Navigat
       ) : (
         <ul className="flex flex-col gap-2">
           {open.map((iou) => (
-            <IouCard key={iou.id} iou={iou} meta={`${formatDate(iou.date)} · ${iou.direction === "owesMe" ? "They owe you" : "You owe"}`}>
+            <IouCard key={iou.id} iou={iou} navigate={navigate} meta={`${formatDate(iou.date)} · ${iou.direction === "owesMe" ? "They owe you" : "You owe"}`}>
               <ActionButton variant="primary" onClick={() => void markPaid(iou)}>
                 Mark paid
               </ActionButton>
@@ -168,6 +136,7 @@ export function PersonPage({ name, navigate }: { name: string; navigate: Navigat
               <IouCard
                 key={iou.id}
                 iou={iou}
+                navigate={navigate}
                 settled
                 meta={`${formatDate(iou.date)} · Paid ${iou.paidDate ? formatDate(iou.paidDate) : ""}`.trim()}
               >
@@ -196,19 +165,46 @@ export function PersonPage({ name, navigate }: { name: string; navigate: Navigat
   );
 }
 
-function IouCard({ iou, meta, settled = false, children }: { iou: Iou; meta: string; settled?: boolean; children: ReactNode }) {
+/**
+ * One IOU. Tapping anywhere on the card opens its Loan page: the title link
+ * stretches over the card, and the buttons sit above that link.
+ */
+function IouCard({
+  iou,
+  meta,
+  navigate,
+  settled = false,
+  children,
+}: {
+  iou: Iou;
+  meta: string;
+  navigate: Navigate;
+  settled?: boolean;
+  children: ReactNode;
+}) {
+  const href = ROUTES.loan(iou.id);
   return (
-    <li className="flex flex-col gap-3 rounded-lg border border-line bg-card p-4 shadow-sm">
+    <li className="relative flex flex-col gap-3 rounded-lg border border-line bg-card p-4 shadow-sm hover:border-line-strong">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="font-semibold text-ink">{label(iou)}</p>
+          <a
+            href={href}
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+              e.preventDefault();
+              navigate(href);
+            }}
+            className="font-semibold text-ink [overflow-wrap:anywhere] after:absolute after:inset-0 after:rounded-lg hover:underline focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-accent"
+          >
+            {label(iou)}
+          </a>
           <p className="text-sm text-muted">{meta}</p>
         </div>
         <p className={`shrink-0 font-bold ${settled ? "text-muted line-through" : balanceTone(signed(iou))}`}>
           {formatSigned(signed(iou))}
         </p>
       </div>
-      <div className="flex flex-wrap gap-2">{children}</div>
+      <div className="relative flex flex-wrap gap-2">{children}</div>
     </li>
   );
 }

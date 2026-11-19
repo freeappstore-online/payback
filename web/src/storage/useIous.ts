@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { StorageResult } from "@freeappstore/sdk/persist";
+import { useToast } from "@freeappstore/sdk/ui";
 import type { Iou } from "../types/iou";
 import { loadIous, storageProblem } from "./ious";
 
@@ -32,4 +34,36 @@ export function useIous() {
   }, [reload]);
 
   return { state, reload, retry };
+}
+
+/**
+ * Save one change to an IOU and report it honestly: "success" only after the
+ * save commits, an error otherwise. `after` runs once the change is saved
+ * (default: reload the list). Resolves true only when the change was made.
+ */
+export function useIouSaver(reload: () => Promise<void>) {
+  const toast = useToast();
+  // Blocks a second press while a change is still being saved.
+  const saving = useRef(false);
+  return async (action: () => Promise<StorageResult<unknown>>, success: string, after: () => unknown = reload) => {
+    if (saving.current) return false;
+    saving.current = true;
+    try {
+      const result = await action();
+      if (!result.ok) {
+        toast.show(`Couldn't save. ${storageProblem(result.reason)}`, { variant: "error" });
+        return false;
+      }
+      await after();
+      // No value means the IOU had already gone, for example deleted in another tab.
+      if (!result.value) {
+        toast.show("That IOU is no longer on this device.", { variant: "error" });
+        return false;
+      }
+      toast.show(success, { variant: "success" });
+      return true;
+    } finally {
+      saving.current = false;
+    }
+  };
 }

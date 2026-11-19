@@ -20,6 +20,15 @@ export type Route =
   | { page: "loan"; id: string }
   | { page: "notFound" };
 
+/** Decode a path segment. A malformed link like "%E0%A4" is kept as typed instead of crashing. */
+function decodeSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
 export function matchRoute(path: string): Route {
   const clean = path.replace(/\/+$/, "") || "/";
   if (clean === ROUTES.home) return { page: "home" };
@@ -27,8 +36,8 @@ export function matchRoute(path: string): Route {
   if (clean === ROUTES.addIou) return { page: "addIou" };
   if (clean === ROUTES.interest) return { page: "interest" };
   const person = clean.match(/^\/person\/([^/]+)$/);
-  if (person) return { page: "person", name: decodeURIComponent(person[1]) };
+  if (person) return { page: "person", name: decodeSegment(person[1]) };
   const loan = clean.match(/^\/loan\/([^/]+)$/);
-  if (loan) return { page: "loan", id: decodeURIComponent(loan[1]) };
+  if (loan) return { page: "loan", id: decodeSegment(loan[1]) };
   return { page: "notFound" };
 }
