@@ -6,7 +6,7 @@
     "dev": "pnpm generate:icons && vite",
     "build": "pnpm generate:icons && vite build",
     "preview": "vite preview",
-    "test": "vitest run",
+    "test": "NODE_OPTIONS=--no-experimental-webstorage vitest run",
     "generate:icons": "pwa-assets-generator --manifest=false"
   },
   "dependencies": {
