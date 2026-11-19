@@ -2,21 +2,26 @@ import { type ChangeEvent, type ReactNode, useEffect, useId, useRef, useState } 
 import type { ImportMode } from "@freeappstore/sdk/backup";
 import { ConfirmDialog, Modal, PageHeader, useToast } from "@freeappstore/sdk/ui";
 import { ActionButton } from "../components/ui";
-import { formatDate } from "../lib/balances";
+import { formatDate, formatMoney, type PersonBalance, type Totals } from "../lib/balances";
+import { mergeData } from "../lib/people";
 import { pwa } from "../pwa";
-import { backupProblem, exportIous, inspectBackup, MAX_BACKUP_BYTES, restoreBackup } from "../storage/backup";
-import { clearAllIous, loadIous, storageProblem } from "../storage/ious";
+import { backupProblem, exportData, inspectBackup, MAX_BACKUP_BYTES, restoreBackup } from "../storage/backup";
+import { clearAllData, loadData, storageProblem } from "../storage/ious";
 
 const iouCount = (n: number) => `${n} ${n === 1 ? "IOU" : "IOUs"}`;
+const peopleCount = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
 
-/** A checked backup file waiting for the user to choose Merge or Replace. */
+/** A checked backup file waiting for the user to choose Merge or Replace and confirm. */
 interface PendingImport {
   raw: string;
-  inFile: number;
   exportedAt: string;
-  onDevice: number;
-  /** IOUs in the file whose ids aren't on this device yet. */
-  fresh: number;
+  oldFormat: boolean;
+  inFile: { people: number; ious: number };
+  people: PersonBalance[];
+  totals: Totals;
+  onDevice: { people: number; ious: number };
+  /** What a merge would add. */
+  fresh: { people: number; ious: number };
 }
 
 /** The backup as text, for browsers that can neither share nor download it. */
@@ -51,15 +56,16 @@ export function SettingsPage() {
   importWaiting.current = pending !== null;
   useEffect(() => pwa.addBusyGuard(() => running.current || importWaiting.current), []);
 
-  const exportData = () =>
+  const exportBackup = () =>
     run(async () => {
-      const current = await loadIous();
+      const current = await loadData();
       if (!current.ok) return setProblem(`Couldn't create a backup. ${storageProblem(current.reason)}`);
-      if (current.value.length === 0) {
-        toast.show("There are no IOUs to back up yet.");
+      const { people, ious } = current.value;
+      if (people.length === 0 && ious.length === 0) {
+        toast.show("There's nothing to back up yet.");
         return;
       }
-      const result = await exportIous(current.value);
+      const result = await exportData(current.value);
       if (!result.ok) {
         // Closing the share sheet is a choice, not an error.
         if (result.reason !== "cancelled") setProblem("Couldn't create the backup. Please try again.");
@@ -67,7 +73,10 @@ export function SettingsPage() {
       }
       const { method, filename, text } = result.value;
       if (method === "text" && text) setCopyable({ filename, text });
-      else toast.show(`Backup of ${iouCount(current.value.length)} ${method === "share" ? "shared" : "downloaded"}.`, { variant: "success" });
+      else
+        toast.show(`Backup of ${peopleCount(people.length)} and ${iouCount(ious.length)} ${method === "share" ? "shared" : "downloaded"}.`, {
+          variant: "success",
+        });
     });
 
   const onFileChosen = (event: ChangeEvent<HTMLInputElement>) => {
@@ -84,15 +93,19 @@ export function SettingsPage() {
       }
       const inspected = await inspectBackup(raw);
       if (!inspected.ok) return setProblem(backupProblem(inspected.reason));
-      const current = await loadIous();
+      const current = await loadData();
       if (!current.ok) return setProblem(`Couldn't import. ${storageProblem(current.reason)}`);
-      const ids = new Set(current.value.map((i) => i.id));
+      const { data, exportedAt, oldFormat, people, totals } = inspected.value;
+      const { counts } = mergeData(current.value, data);
       setPending({
         raw,
-        inFile: inspected.value.ious.length,
-        exportedAt: inspected.value.exportedAt,
-        onDevice: current.value.length,
-        fresh: inspected.value.ious.filter((i) => !ids.has(i.id)).length,
+        exportedAt,
+        oldFormat,
+        people,
+        totals,
+        inFile: { people: data.people.length, ious: data.ious.length },
+        onDevice: { people: current.value.people.length, ious: current.value.ious.length },
+        fresh: { people: counts.peopleAdded, ious: counts.added },
       });
     });
   };
@@ -108,11 +121,11 @@ export function SettingsPage() {
       const result = await restoreBackup(pending.raw, mode);
       setPending(null);
       if (!result.ok) return setProblem(backupProblem(result.reason));
-      const { added, kept } = result.value;
+      const { added, kept, peopleAdded } = result.value;
       toast.show(
         mode === "replace"
-          ? `Restored ${iouCount(added)} from your backup.`
-          : `Merged: ${added} added, ${kept} already on this device.`,
+          ? `Restored ${peopleCount(peopleAdded)} and ${iouCount(added)} from the backup.`
+          : `Merged: ${peopleCount(peopleAdded)} and ${iouCount(added)} added, ${kept} already on this device.`,
         { variant: "success" },
       );
     });
@@ -120,7 +133,7 @@ export function SettingsPage() {
   const clearData = () => {
     setConfirmingClear(false);
     void run(async () => {
-      const result = await clearAllIous();
+      const result = await clearAllData();
       if (!result.ok) return setProblem(`Couldn't clear your data. ${storageProblem(result.reason)}`);
       toast.show("All PayBack data on this device was cleared.", { variant: "success" });
     });
@@ -139,12 +152,12 @@ export function SettingsPage() {
       <div className="flex flex-col gap-3">
         <DataAction
           title="Export backup"
-          description="Save a copy of your IOUs as a file you can keep somewhere safe."
-          action={<ActionButton onClick={() => void exportData()}>Export backup</ActionButton>}
+          description="Save a copy of your people and IOUs as a file you can keep somewhere safe."
+          action={<ActionButton onClick={() => void exportBackup()}>Export backup</ActionButton>}
         />
         <DataAction
           title="Import backup"
-          description="Bring IOUs back from a PayBack backup file. You'll see what's in it before anything changes."
+          description="Bring people and IOUs in from a PayBack backup file. You'll see what's in it before anything changes."
           action={
             <>
               <ActionButton onClick={() => fileInput.current?.click()}>Import backup</ActionButton>
@@ -162,48 +175,20 @@ export function SettingsPage() {
         />
         <DataAction
           title="Clear all data"
-          description="Delete every IOU saved on this device."
+          description="Delete every person and IOU saved on this device."
           action={<ActionButton variant="danger" onClick={() => setConfirmingClear(true)}>Clear all data</ActionButton>}
         />
       </div>
 
       <p className="mt-6 text-muted">
         PayBack is a free app on{" "}
-        <a className="text-accent-deep underline" href="https://freeappstore.online">FreeAppStore</a>. Your IOUs are stored
-        only in this browser on this device. Nobody else can read them, and clearing your browser's site data deletes them,
-        so keep a backup.
+        <a className="text-accent-deep underline" href="https://freeappstore.online">FreeAppStore</a>. Your people and IOUs
+        are stored only in this browser on this device. Nobody else can read them, and clearing your browser's site data
+        deletes them, so keep a backup.
       </p>
 
       <Modal open={pending !== null} onClose={cancelImport} title="Import this backup?">
-        {pending && (
-          <div className="flex flex-col gap-4 text-ink">
-            <p>
-              This file has <strong>{iouCount(pending.inFile)}</strong>, exported {formatDate(pending.exportedAt.slice(0, 10))}.
-              This device has {iouCount(pending.onDevice)}.
-            </p>
-            <div>
-              <ActionButton variant="primary" className="w-full" onClick={() => void applyImport("merge")}>
-                Merge
-              </ActionButton>
-              <p className="mt-1 text-sm text-muted">
-                Adds {iouCount(pending.fresh)} from the file. IOUs already on this device stay as they are.
-              </p>
-            </div>
-            <div>
-              <ActionButton variant="danger" className="w-full" onClick={() => void applyImport("replace")}>
-                Replace
-              </ActionButton>
-              <p className="mt-1 text-sm text-muted">
-                {pending.onDevice === 0
-                  ? `Restores the ${iouCount(pending.inFile)} in the file.`
-                  : `Removes the ${iouCount(pending.onDevice)} on this device and keeps only the ${iouCount(pending.inFile)} in the file.`}
-              </p>
-            </div>
-            <ActionButton data-autofocus onClick={cancelImport}>
-              Cancel
-            </ActionButton>
-          </div>
-        )}
+        {pending && <ImportPreview pending={pending} onImport={(mode) => void applyImport(mode)} onCancel={cancelImport} />}
       </Modal>
 
       <CopyBackupDialog backup={copyable} onClose={() => setCopyable(null)} />
@@ -211,13 +196,130 @@ export function SettingsPage() {
       <ConfirmDialog
         open={confirmingClear}
         title="Clear all data?"
-        message="Every IOU on this device will be deleted. Export a backup first if you might need them. This can't be undone."
+        message="Every person and IOU on this device will be deleted. Export a backup first if you might need them. This can't be undone."
         confirmLabel="Clear all data"
         variant="danger"
         onConfirm={clearData}
         onCancel={() => setConfirmingClear(false)}
       />
     </>
+  );
+}
+
+/** What's in the file, from its owner's point of view, then an explicit Merge or Replace and a confirm. */
+function ImportPreview({ pending, onImport, onCancel }: { pending: PendingImport; onImport: (mode: ImportMode) => void; onCancel: () => void }) {
+  const [mode, setMode] = useState<ImportMode | null>(null);
+  const [missingChoice, setMissingChoice] = useState(false);
+  const firstChoice = useRef<HTMLInputElement>(null);
+  const listId = useId();
+  const { inFile, onDevice, fresh } = pending;
+
+  const confirm = () => {
+    if (!mode) {
+      setMissingChoice(true);
+      firstChoice.current?.focus();
+      return;
+    }
+    onImport(mode);
+  };
+
+  const owes = (p: PersonBalance) =>
+    p.balance > 0 ? `owes the owner ${formatMoney(p.balance)}` : p.balance < 0 ? `is owed ${formatMoney(p.balance)} by the owner` : "settled";
+
+  const choice = (value: ImportMode, title: string, detail: string) => (
+    <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-sm border border-line p-3 has-[:checked]:border-accent has-[:checked]:bg-accent-soft">
+      <input
+        ref={value === "merge" ? firstChoice : undefined}
+        type="radio"
+        name="import-mode"
+        value={value}
+        checked={mode === value}
+        onChange={() => {
+          setMode(value);
+          setMissingChoice(false);
+        }}
+        className="mt-1 size-5 shrink-0 accent-accent"
+        {...(missingChoice ? { "aria-invalid": true, "aria-describedby": "import-mode-error" } : {})}
+      />
+      <span className="min-w-0">
+        <span className="block font-semibold">{title}</span>
+        <span className="block text-sm text-muted">{detail}</span>
+      </span>
+    </label>
+  );
+
+  return (
+    <div className="flex flex-col gap-4 text-ink">
+      {/* Focus starts here, not on a button lower down, so the summary and warning are on screen and read first. */}
+      <p data-autofocus tabIndex={-1} className="focus:outline-none">
+        This file has <strong>{peopleCount(inFile.people)}</strong> and <strong>{iouCount(inFile.ious)}</strong>, exported{" "}
+        {formatDate(pending.exportedAt.slice(0, 10))}.
+        {pending.oldFormat && " It's from an older version of PayBack, so people are made from the names on its IOUs."}
+      </p>
+
+      <p role="note" className="rounded-sm border border-warning bg-warning-soft p-3 text-sm text-ink">
+        <strong>Amounts are from the point of view of whoever made this backup (the owner).</strong> If it's someone else's
+        backup, “owes me” means owed to them, not to you.
+      </p>
+
+      <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
+        <div>
+          <dt className="text-muted">Owed to the owner</dt>
+          <dd className="font-semibold">{formatMoney(pending.totals.owedToMe)}</dd>
+        </div>
+        <div>
+          <dt className="text-muted">Owed by the owner</dt>
+          <dd className="font-semibold">{formatMoney(pending.totals.iOwe)}</dd>
+        </div>
+      </dl>
+
+      {pending.people.length > 0 && (
+        <div>
+          <h3 id={listId} className="mb-1 text-sm font-semibold">
+            People in this file
+          </h3>
+          {/* Scrolls on its own so a long list doesn't push the choices off screen; focusable for keyboard scrolling. */}
+          <ul aria-labelledby={listId} tabIndex={0} className="max-h-40 overflow-y-auto rounded-sm border border-line text-sm focus-visible:outline-2 focus-visible:outline-accent">
+            {pending.people.map((p) => (
+              <li key={p.id} className="flex flex-wrap justify-between gap-x-3 border-b border-line px-3 py-2 last:border-b-0">
+                <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{p.name}</span>
+                <span className="text-muted">{owes(p)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-1 font-semibold">How should it be imported?</legend>
+        {choice(
+          "merge",
+          "Merge",
+          `Adds ${peopleCount(fresh.people)} and ${iouCount(fresh.ious)}. Everything on this device stays as it is, and people with the same name are joined.`,
+        )}
+        {choice(
+          "replace",
+          "Replace",
+          onDevice.people + onDevice.ious === 0
+            ? "Restores everything in the file."
+            : `Removes the ${peopleCount(onDevice.people)} and ${iouCount(onDevice.ious)} on this device and keeps only what's in the file.`,
+        )}
+        {missingChoice && (
+          <p id="import-mode-error" className="text-sm font-semibold text-danger">
+            Choose Merge or Replace first.
+          </p>
+        )}
+      </fieldset>
+
+      <div className="flex flex-wrap justify-end gap-2">
+        <ActionButton onClick={onCancel}>
+          Cancel
+        </ActionButton>
+        <ActionButton variant={mode === "replace" ? "danger" : "primary"} onClick={confirm}>
+          {mode === "replace" ? "Replace my data" : mode === "merge" ? "Merge into my data" : "Import"}
+        </ActionButton>
+      </div>
+    </div>
   );
 }
 

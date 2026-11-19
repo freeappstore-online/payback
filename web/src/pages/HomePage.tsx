@@ -26,9 +26,9 @@ export function HomePage({ navigate }: { navigate: Navigate }) {
     );
   }
 
-  const { ious } = state;
+  const { ious, people: saved } = state;
 
-  if (ious.length === 0) {
+  if (ious.length === 0 && saved.length === 0) {
     return (
       <>
         {/* The top bar already shows the name; keep the h1 for screen readers and Shell's focus-on-navigate. */}
@@ -52,12 +52,12 @@ export function HomePage({ navigate }: { navigate: Navigate }) {
   }
 
   const { owedToMe, iOwe, net } = totals(ious);
-  const people = balancesByPerson(ious);
+  const people = balancesByPerson(ious, saved);
 
   // People are sorted by biggest open balance, so the first unsettled one is the most pressing.
   const settleUp = () => {
     const next = people.find((p) => p.balance !== 0);
-    if (next) navigate(ROUTES.person(next.name));
+    if (next) navigate(ROUTES.person(next.id));
     else toast.show("Everything's settled. Nobody owes anything.", { variant: "success" });
   };
 
@@ -99,7 +99,7 @@ export function HomePage({ navigate }: { navigate: Navigate }) {
       <ul className="flex flex-col gap-2">
         {people.map((p) => (
           <li
-            key={p.name.toLowerCase()}
+            key={p.id}
             className="rounded-lg border border-line bg-card shadow-sm [&>button]:rounded-lg [&>button]:border-b-0 [&>button]:px-3 [&>button]:py-3"
           >
             <ListRow
@@ -107,7 +107,7 @@ export function HomePage({ navigate }: { navigate: Navigate }) {
               title={p.name}
               subtitle={personLine(p)}
               trailing={<span className={`font-bold ${balanceTone(p.balance)}`}>{formatSigned(p.balance)}</span>}
-              onClick={() => navigate(ROUTES.person(p.name))}
+              onClick={() => navigate(ROUTES.person(p.id))}
             />
           </li>
         ))}

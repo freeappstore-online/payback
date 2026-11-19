@@ -1,24 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { StorageResult } from "@freeappstore/sdk/persist";
 import { useToast } from "@freeappstore/sdk/ui";
-import type { Iou } from "../types/iou";
-import { loadIous, storageProblem } from "./ious";
+import type { Iou, Person } from "../types/iou";
+import { loadData, storageProblem } from "./ious";
 
 export type IousState =
   | { status: "loading" }
   | { status: "error"; message: string }
-  | { status: "ready"; ious: Iou[] };
+  | { status: "ready"; ious: Iou[]; people: Person[] };
 
-/** Load saved IOUs for a screen. `reload` keeps the current list on show until the new one arrives. */
+/** Load saved people and IOUs for a screen. `reload` keeps the current data on show until the new data arrives. */
 export function useIous() {
   const [state, setState] = useState<IousState>({ status: "loading" });
   const latest = useRef(0);
 
   const reload = useCallback(async () => {
     const request = ++latest.current;
-    const result = await loadIous();
+    const result = await loadData();
     if (request !== latest.current) return; // A newer load, or leaving the screen, replaced this one.
-    setState(result.ok ? { status: "ready", ious: result.value } : { status: "error", message: storageProblem(result.reason) });
+    setState(result.ok ? { status: "ready", ...result.value } : { status: "error", message: storageProblem(result.reason) });
   }, []);
 
   const retry = useCallback(() => {

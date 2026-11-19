@@ -1,24 +1,78 @@
-import { type ReactNode, useRef, useState } from "react";
-import { ConfirmDialog, EmptyState, PageHeader, useDocumentTitle } from "@freeappstore/sdk/ui";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { ConfirmDialog, EmptyState, PageHeader, useDocumentTitle, useToast } from "@freeappstore/sdk/ui";
 import { Initials, balanceTone } from "../components/person";
+import { PersonForm, type ProfileDraft, type ProfileErrors, draftFromPerson } from "../components/PersonForm";
 import { ActionButton, IousPending, NavButton } from "../components/ui";
-import { formatDate, formatMoney, formatSigned, iouLabel as label, personKey, signedAmount as signed, todayIso, totals } from "../lib/balances";
+import { formatDate, formatMoney, formatSigned, iouLabel as label, signedAmount as signed, todayIso, totals } from "../lib/balances";
+import { findByName } from "../lib/people";
+import type { RouteDraft } from "../lib/useRouteDraft";
+import { pwa } from "../pwa";
 import { ROUTES, type Navigate } from "../routes";
-import { deleteIou, updateIou } from "../storage/ious";
+import { deleteIou, mergePerson, savePerson, storageProblem, updateIou } from "../storage/ious";
 import { useIouSaver, useIous } from "../storage/useIous";
-import type { Iou } from "../types/iou";
+import type { Iou, Person, PersonProfile } from "../types/iou";
 
-export function PersonPage({ name, navigate }: { name: string; navigate: Navigate }) {
+const sameDraft = (a: ProfileDraft, b: ProfileDraft) => (Object.keys(a) as (keyof ProfileDraft)[]).every((k) => a[k] === b[k]);
+
+/** A rename that clashes with someone else, waiting for the user to choose whether to merge. */
+interface PendingMerge {
+  other: Person;
+  edits: PersonProfile;
+}
+
+export function PersonPage({ id, navigate, edit }: { id: string; navigate: Navigate; edit: RouteDraft<ProfileDraft> }) {
+  const toast = useToast();
   const { state, reload, retry } = useIous();
   const save = useIouSaver(reload);
-  const ious = state.status === "ready" ? state.ious.filter((i) => personKey(i.person) === personKey(name)) : [];
   const [toDelete, setToDelete] = useState<Iou | null>(null);
+  const [pendingMerge, setPendingMerge] = useState<PendingMerge | null>(null);
   const openHeading = useRef<HTMLHeadingElement>(null);
   const paidSummary = useRef<HTMLElement>(null);
 
-  // Use the spelling from the link (what Home shows) so it stays put as IOUs are deleted.
-  const displayName = name.trim() || ious[0]?.person.trim() || "Unknown";
-  useDocumentTitle(`${displayName} — PayBack`);
+  // Links from before people had ids used the name, e.g. /person/Sam. Those still work.
+  const people = state.status === "ready" ? state.people : [];
+  const person = people.find((p) => p.id === id) ?? findByName(people, id);
+  const ious = state.status === "ready" && person ? state.ious.filter((i) => i.personId === person.id) : [];
+  useDocumentTitle(`${person?.name ?? "Person"} — PayBack`);
+
+  // Move keyboard focus once the screen has switched between viewing and editing.
+  const focusNext = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focusNext.current) return;
+    document.getElementById(focusNext.current)?.focus();
+    focusNext.current = null;
+  });
+
+  // Don't let an app update reload the page over unsaved profile edits.
+  const dirty = useRef(false);
+  dirty.current = !!(edit.draft && person && !sameDraft(edit.draft, draftFromPerson(person)));
+  useEffect(() => pwa.addBusyGuard(() => dirty.current), []);
+
+  if (state.status !== "ready") {
+    return (
+      <>
+        <PageHeader title="Person" />
+        <IousPending state={state} onRetry={retry} />
+      </>
+    );
+  }
+
+  if (!person) {
+    return (
+      <>
+        <PageHeader title="Person not found" />
+        <EmptyState
+          title="We couldn't find this person"
+          message="They may have been merged into someone else, or the link may be wrong."
+          action={
+            <NavButton variant="primary" href={ROUTES.home} onNavigate={navigate}>
+              Back to Home
+            </NavButton>
+          }
+        />
+      </>
+    );
+  }
 
   const markPaid = async (iou: Iou) => {
     if (await save(() => updateIou(iou.id, { paid: true, paidDate: todayIso() }), `Marked paid: ${label(iou)} (${formatMoney(iou.amount)})`)) {
@@ -40,61 +94,147 @@ export function PersonPage({ name, navigate }: { name: string; navigate: Navigat
     if (await save(() => deleteIou(iou.id), `Deleted: ${label(iou)}`)) (iou.paid ? paidSummary : openHeading).current?.focus();
   };
 
-  const addHref = `${ROUTES.addIou}?person=${encodeURIComponent(displayName)}`;
+  const startEditing = () => {
+    edit.start(draftFromPerson(person));
+    focusNext.current = "profile-heading";
+  };
 
-  if (state.status !== "ready") {
+  const stopEditing = () => {
+    edit.end();
+    focusNext.current = "profile-edit";
+  };
+
+  const saveProfile = async (profile: PersonProfile): Promise<ProfileErrors | void> => {
+    const result = await savePerson(person.id, profile);
+    if (!result.ok) {
+      toast.show(`Couldn't save. ${storageProblem(result.reason)}`, { variant: "error" });
+      return;
+    }
+    if (result.value.status === "missing") {
+      toast.show("This person is no longer on this device.", { variant: "error" });
+      await reload();
+      return;
+    }
+    if (result.value.status === "conflict") {
+      const { other } = result.value;
+      setPendingMerge({ other, edits: profile });
+      // Shown on the name field if the user chooses not to merge.
+      return { name: `${other.name} is already in your people. Choose a different name, or save again to merge.` };
+    }
+    await reload();
+    toast.show("Saved profile.", { variant: "success" });
+    stopEditing();
+  };
+
+  const confirmMerge = async () => {
+    const merge = pendingMerge;
+    setPendingMerge(null);
+    if (!merge) return;
+    const result = await mergePerson(person.id, merge.other.id, merge.edits);
+    if (!result.ok) {
+      toast.show(`Couldn't merge. ${storageProblem(result.reason)}`, { variant: "error" });
+      return;
+    }
+    if (!result.value) {
+      toast.show("One of these people is no longer on this device.", { variant: "error" });
+      await reload();
+      return;
+    }
+    edit.end();
+    toast.show(`Merged ${person.name} into ${result.value.name}.`, { variant: "success" });
+    navigate(ROUTES.person(result.value.id));
+  };
+
+  const { net } = totals(ious);
+  const addHref = `${ROUTES.addIou}?personId=${encodeURIComponent(person.id)}`;
+  const header = (
+    <PageHeader
+      title={
+        <span className="flex min-w-0 items-center gap-3">
+          <Initials name={person.name} balance={net} size="lg" />
+          <span className="min-w-0 [overflow-wrap:anywhere]">{person.name}</span>
+        </span>
+      }
+    />
+  );
+
+  if (edit.draft) {
+    const moving = state.ious.filter((i) => i.personId === person.id).length;
     return (
       <>
-        <PageHeader title={displayName} />
-        <IousPending state={state} onRetry={retry} />
-      </>
-    );
-  }
-
-  if (ious.length === 0) {
-    return (
-      <>
-        <PageHeader title={displayName} />
-        <EmptyState
-          title="Nothing here"
-          message={`There are no IOUs with ${displayName}.`}
-          action={
-            <div className="flex flex-wrap justify-center gap-3">
-              <NavButton variant="primary" href={ROUTES.home} onNavigate={navigate}>
-                Back to Home
-              </NavButton>
-              <NavButton href={addHref} onNavigate={navigate}>
-                Add an IOU
-              </NavButton>
-            </div>
+        {header}
+        <h2 id="profile-heading" tabIndex={-1} className="mb-3 text-lg font-semibold text-ink-strong focus:outline-none">
+          Edit profile
+        </h2>
+        <PersonForm draft={edit.draft} setDraft={edit.update} onSave={saveProfile}>
+          <ActionButton onClick={stopEditing}>Cancel</ActionButton>
+        </PersonForm>
+        <ConfirmDialog
+          open={pendingMerge !== null}
+          title={pendingMerge ? `Merge with ${pendingMerge.other.name}?` : ""}
+          message={
+            pendingMerge
+              ? `${pendingMerge.other.name} is already in your people. Merging moves ${moving === 1 ? "the 1 IOU" : `all ${moving} IOUs`} with ${person.name} to ${pendingMerge.other.name}, copies over any contact details ${pendingMerge.other.name} doesn't have, keeps both notes, and removes ${person.name}. This can't be undone.`
+              : ""
           }
+          confirmLabel="Merge"
+          onConfirm={() => void confirmMerge()}
+          onCancel={() => setPendingMerge(null)}
         />
       </>
     );
   }
 
-  const { net } = totals(ious);
   const open = ious.filter((i) => !i.paid).sort((a, b) => b.date.localeCompare(a.date));
   const paid = ious.filter((i) => i.paid).sort((a, b) => (b.paidDate ?? "").localeCompare(a.paidDate ?? ""));
+  const hasDetails = person.nickname || person.phone || person.email || person.note;
 
   return (
     <>
-      <PageHeader
-        title={
-          <span className="flex min-w-0 items-center gap-3">
-            <Initials name={displayName} balance={net} size="lg" />
-            <span className="min-w-0">{displayName}</span>
-          </span>
-        }
-      />
+      {header}
 
-      <section aria-label="Balance" className="rounded-lg border border-line bg-card p-5 shadow-sm">
+      <section aria-labelledby="profile-title" className="rounded-lg border border-line bg-card p-5 shadow-sm">
+        <h2 id="profile-title" className="text-lg font-semibold text-ink-strong">
+          Profile
+        </h2>
+        {hasDetails ? (
+          <dl className="mt-3 grid gap-4 sm:grid-cols-2">
+            {person.nickname && <Detail term="Nickname">{person.nickname}</Detail>}
+            {person.phone && (
+              <Detail term="Phone">
+                <a className="text-accent-deep underline" href={`tel:${person.phone.replace(/[^\d+]/g, "")}`}>
+                  {person.phone}
+                </a>
+              </Detail>
+            )}
+            {person.email && (
+              <Detail term="Email">
+                <a className="text-accent-deep underline" href={`mailto:${person.email}`}>
+                  {person.email}
+                </a>
+              </Detail>
+            )}
+            {person.note && (
+              <Detail term="Note" wide>
+                <span className="whitespace-pre-line">{person.note}</span>
+              </Detail>
+            )}
+          </dl>
+        ) : (
+          <p className="mt-2 text-muted">No contact details or note yet.</p>
+        )}
+        <ActionButton id="profile-edit" className="mt-4" onClick={startEditing}>
+          Edit profile
+        </ActionButton>
+      </section>
+
+      <section aria-label="Balance" className="mt-4 rounded-lg border border-line bg-card p-5 shadow-sm">
         <p className="text-sm font-semibold text-muted">
-          {net > 0 ? `${displayName} owes you` : net < 0 ? `You owe ${displayName}` : "All settled"}
+          {net > 0 ? `${person.name} owes you` : net < 0 ? `You owe ${person.name}` : "All settled"}
         </p>
         <p className={`mt-1 text-4xl font-bold ${balanceTone(net)}`}>{formatSigned(net)}</p>
         <NavButton variant="primary" className="mt-4" href={addHref} onNavigate={navigate}>
-          Add another IOU
+          {ious.length > 0 ? "Add another IOU" : "Add an IOU"}
         </NavButton>
       </section>
 
@@ -102,7 +242,9 @@ export function PersonPage({ name, navigate }: { name: string; navigate: Navigat
         Open <span className="font-normal text-muted">({open.length})</span>
       </h2>
       {open.length === 0 ? (
-        <p className="rounded-lg border border-line bg-card p-4 text-muted">Nothing open. You're square with {displayName}.</p>
+        <p className="rounded-lg border border-line bg-card p-4 text-muted">
+          {ious.length === 0 ? `No IOUs with ${person.name} yet.` : `Nothing open. You're square with ${person.name}.`}
+        </p>
       ) : (
         <ul className="flex flex-col gap-2">
           {open.map((iou) => (
@@ -162,6 +304,15 @@ export function PersonPage({ name, navigate }: { name: string; navigate: Navigat
         onCancel={() => setToDelete(null)}
       />
     </>
+  );
+}
+
+function Detail({ term, wide = false, children }: { term: string; wide?: boolean; children: ReactNode }) {
+  return (
+    <div className={`min-w-0 ${wide ? "sm:col-span-2" : ""}`}>
+      <dt className="text-sm font-semibold text-muted">{term}</dt>
+      <dd className="text-ink [overflow-wrap:anywhere]">{children}</dd>
+    </div>
   );
 }
 

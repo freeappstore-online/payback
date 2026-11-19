@@ -11,11 +11,25 @@ export interface InterestPlan {
   firstPaymentDate: string;
 }
 
+/** Someone the user lends to or borrows from. Stored on this device only. */
+export interface Person {
+  id: string;
+  /** Unique ignoring case and extra spaces: "Sam Lee" and " sam  lee" are one person. */
+  name: string;
+  nickname?: string;
+  phone?: string;
+  email?: string;
+  note?: string;
+}
+
+/** The parts of a person the profile form edits. */
+export type PersonProfile = Omit<Person, "id">;
+
 /** One IOU between the user and another person. Stored on this device only. */
 export interface Iou {
   id: string;
-  /** The other person's name. */
-  person: string;
+  /** The Person this IOU is with. */
+  personId: string;
   /** Amount in the user's currency, e.g. 25.5. */
   amount: number;
   note: string;
@@ -27,3 +41,12 @@ export interface Iou {
   paidDate?: string;
   interest?: InterestPlan;
 }
+
+/** Everything PayBack saves. Every IOU's personId points at one of these people. */
+export interface PayBackData {
+  people: Person[];
+  ious: Iou[];
+}
+
+/** An IOU as saved before people were records: the person was a typed name. */
+export type LegacyIou = Omit<Iou, "personId"> & { person: string };

@@ -1,26 +1,19 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ConfirmDialog, EmptyState, PageHeader, useDocumentTitle } from "@freeappstore/sdk/ui";
 import { balanceTone } from "../components/person";
-import { type IouDraft, type IouFields, IouForm, draftFromIou } from "../components/IouForm";
+import { type IouDraft, IouForm, draftFromIou } from "../components/IouForm";
 import { ActionButton, Actions, IousPending, NavButton } from "../components/ui";
-import { formatDate, formatMoney, formatSigned, iouLabel, signedAmount, todayIso } from "../lib/balances";
+import { formatDate, formatMoney, formatSigned, iouLabel, personOf, signedAmount, todayIso } from "../lib/balances";
+import type { RouteDraft } from "../lib/useRouteDraft";
 import { pwa } from "../pwa";
 import { ROUTES, type Navigate } from "../routes";
-import { deleteIou, updateIou } from "../storage/ious";
+import { deleteIou, editIou, type IouFields, updateIou } from "../storage/ious";
 import { useIouSaver, useIous } from "../storage/useIous";
 import type { Iou } from "../types/iou";
 
 const sameDraft = (a: IouDraft, b: IouDraft) => (Object.keys(a) as (keyof IouDraft)[]).every((k) => a[k] === b[k]);
 
-/** The Edit form's draft lives in App so it survives a trip to Profile and back. */
-export interface LoanEdit {
-  draft: IouDraft | null;
-  start: (draft: IouDraft) => void;
-  update: (update: (d: IouDraft) => IouDraft) => void;
-  end: () => void;
-}
-
-export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigate; edit: LoanEdit }) {
+export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigate; edit: RouteDraft<IouDraft> }) {
   const { state, reload, retry } = useIous();
   const save = useIouSaver(reload);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -66,7 +59,8 @@ export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigat
     );
   }
 
-  const personHref = ROUTES.person(iou.person);
+  const personName = personOf(state.people, iou)?.name ?? "Unknown";
+  const personHref = ROUTES.person(iou.personId);
 
   const startEditing = () => {
     edit.start(draftFromIou(iou));
@@ -79,7 +73,7 @@ export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigat
   };
 
   const saveEdit = async (fields: IouFields) => {
-    if (await save(() => updateIou(iou.id, fields), "Saved your changes.")) stopEditing();
+    if (await save(() => editIou(iou.id, fields), "Saved your changes.")) stopEditing();
   };
 
   const togglePaid = () =>
@@ -100,7 +94,7 @@ export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigat
         <h2 id="edit-heading" tabIndex={-1} className="mb-3 text-lg font-semibold text-ink-strong focus:outline-none">
           Edit this IOU
         </h2>
-        <IouForm draft={edit.draft} setDraft={edit.update} onSave={saveEdit} submitLabel="Save changes">
+        <IouForm draft={edit.draft} setDraft={edit.update} people={state.people} onSave={saveEdit} submitLabel="Save changes">
           <ActionButton onClick={stopEditing}>Cancel</ActionButton>
         </IouForm>
       </>
@@ -114,12 +108,12 @@ export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigat
       <PageHeader title={iouLabel(iou)} />
 
       <section aria-label="IOU details" className="rounded-lg border border-line bg-card p-5 shadow-sm">
-        <p className="text-sm font-semibold text-muted">{iou.direction === "owesMe" ? `${iou.person} owes you` : `You owe ${iou.person}`}</p>
+        <p className="text-sm font-semibold text-muted">{iou.direction === "owesMe" ? `${personName} owes you` : `You owe ${personName}`}</p>
         <p className={`mt-1 text-4xl font-bold ${iou.paid ? "text-muted line-through" : balanceTone(signed)}`}>{formatSigned(signed)}</p>
         <dl className="mt-5 grid gap-4 sm:grid-cols-2">
           <Detail term="Person">
             <NavButton variant="link" href={personHref} onNavigate={navigate}>
-              {iou.person}
+              {personName}
             </NavButton>
           </Detail>
           <Detail term="Amount">{formatMoney(iou.amount)}</Detail>
@@ -146,7 +140,7 @@ export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigat
 
       <Actions>
         <NavButton variant="link" href={personHref} onNavigate={navigate}>
-          Back to {iou.person}
+          Back to {personName}
         </NavButton>
       </Actions>
 

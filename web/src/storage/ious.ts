@@ -1,79 +1,70 @@
 import type { RecordTransaction, StorageFailure, StorageResult } from "@freeappstore/sdk/persist";
 import { openStore, withTransaction } from "../../../fas-capabilities/persistence";
-import type { InterestPlan, Iou } from "../types/iou";
+import {
+  fromLegacy,
+  isLegacyIou,
+  isLegacyIouList,
+  isPayBackData,
+  type MergeCounts,
+  mergeData,
+  mergePeople,
+  newId,
+  type PersonChoice,
+  type ProfileUpdate,
+  resolvePerson,
+  updateProfile,
+} from "../lib/people";
+import type { Iou, LegacyIou, PayBackData, Person, PersonProfile } from "../types/iou";
 
-/** All IOUs live in one IndexedDB record, on this device only. */
+/** People and IOUs live together in one IndexedDB record, on this device only. */
 const NAMESPACE = "payback";
 const STORE_VERSION = 1;
-const RECORD_KEY = "ious";
+const DATA_KEY = "data";
 
 /**
- * Where earlier versions kept IOUs in localStorage. These are read once to
- * migrate and deliberately left in place as a safety net. Only "Clear all
- * data" removes them.
+ * Older copies, read once to migrate and deliberately left in place as a safety
+ * net. Only "Clear all data" removes them.
+ * - IndexedDB record "ious": IOUs with typed names, before people were records.
+ * - localStorage "payback:v1": the same list, from before IndexedDB.
  */
+const V1_RECORD_KEY = "ious";
 const LEGACY_KEY = "payback:v1";
 const LEGACY_BROKEN_KEY = "payback:v1:broken";
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
-
-function isInterestPlan(v: unknown): v is InterestPlan {
-  return (
-    isObject(v) &&
-    typeof v.annualRate === "number" &&
-    typeof v.months === "number" &&
-    typeof v.firstPaymentDate === "string"
-  );
-}
-
-function isIou(v: unknown): v is Iou {
-  return (
-    isObject(v) &&
-    typeof v.id === "string" &&
-    typeof v.person === "string" &&
-    typeof v.amount === "number" &&
-    Number.isFinite(v.amount) &&
-    typeof v.note === "string" &&
-    typeof v.date === "string" &&
-    (v.direction === "owesMe" || v.direction === "iOwe") &&
-    typeof v.paid === "boolean" &&
-    (v.paidDate === undefined || typeof v.paidDate === "string") &&
-    (v.interest === undefined || isInterestPlan(v.interest))
-  );
-}
-
-export const isIouList = (v: unknown): v is Iou[] => Array.isArray(v) && v.every(isIou);
-
 /**
- * The readable IOUs from the old localStorage key. Unreadable text or rows are
- * skipped here but stay untouched under the old key. Throws if localStorage is
- * blocked, so a failed read is never recorded as "nothing to migrate".
+ * The readable IOUs from localStorage. Unreadable text or rows are skipped here
+ * but stay untouched under the old key. Throws if localStorage is blocked, so a
+ * failed read is never recorded as "nothing to migrate".
  */
-function readLegacyIous(): Iou[] {
+function readLocalStorageIous(): LegacyIou[] {
   const raw = localStorage.getItem(LEGACY_KEY);
   if (!raw) return [];
   try {
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter(isIou) : [];
+    return Array.isArray(parsed) ? parsed.filter(isLegacyIou) : [];
   } catch {
     return [];
   }
 }
 
+const unreadable = () => new DOMException("Saved data could not be read.", "DataError");
+
 /**
- * The saved list. The record existing is what marks migration as done, so old
- * data is copied exactly once, in the same transaction as the caller's change.
+ * The saved data. The first time, it is built from the newest older copy, in
+ * the same transaction as the caller's change, so migration happens exactly once.
  */
-async function readList(tx: RecordTransaction): Promise<Iou[]> {
-  const stored = await tx.get(RECORD_KEY);
-  if (stored === undefined) {
-    const migrated = readLegacyIous();
-    await tx.put(RECORD_KEY, migrated);
-    return migrated;
+async function readData(tx: RecordTransaction): Promise<PayBackData> {
+  const stored = await tx.get(DATA_KEY);
+  if (stored !== undefined) {
+    // A DataError is reported as "corrupt". The stored record is left as it is.
+    if (!isPayBackData(stored)) throw unreadable();
+    return stored;
   }
-  // A DataError is reported as "corrupt". The stored record is left as it is.
-  if (!isIouList(stored)) throw new DOMException("Saved IOUs could not be read.", "DataError");
-  return stored;
+  const v1 = await tx.get(V1_RECORD_KEY);
+  if (v1 !== undefined && !isLegacyIouList(v1)) throw unreadable();
+  const data = fromLegacy(v1 ?? readLocalStorageIous());
+  await tx.put(DATA_KEY, data);
+  return data;
 }
 
 /** Run one all-or-nothing change. The result is ok only after it has committed. */
@@ -87,83 +78,123 @@ async function transact<T>(run: (tx: RecordTransaction) => Promise<T>): Promise<
   }
 }
 
+/**
+ * Read, change and write the data in one transaction. `change` returns the new
+ * data (or nothing, to write nothing) and the caller's result. Data that breaks
+ * the rules is never written.
+ */
+function update<T>(change: (data: PayBackData) => { next?: PayBackData; value: T }): Promise<StorageResult<T>> {
+  return transact(async (tx) => {
+    const { next, value } = change(await readData(tx));
+    if (next) {
+      if (!isPayBackData(next)) throw new DOMException("Refused to save inconsistent data.", "DataError");
+      await tx.put(DATA_KEY, next);
+    }
+    return value;
+  });
+}
+
 /** A sentence for the user explaining why storage failed. */
 export function storageProblem(reason: StorageFailure): string {
   if (reason === "quota") return "This device is out of storage space.";
-  if (reason === "corrupt" || reason === "validation") return "Your saved IOUs couldn't be read. They have not been changed.";
+  if (reason === "corrupt" || reason === "validation") return "Your saved data couldn't be read. It has not been changed.";
   return "Your browser may be blocking storage, or it isn't available right now.";
 }
 
-/** Read every saved IOU, moving old localStorage data across the first time. */
-export function loadIous(): Promise<StorageResult<Iou[]>> {
-  return transact(readList);
+/** Read everything, moving older data across the first time. */
+export function loadData(): Promise<StorageResult<PayBackData>> {
+  return transact(readData);
 }
 
-function newId(): string {
-  return typeof crypto !== "undefined" && "randomUUID" in crypto
-    ? crypto.randomUUID()
-    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+/** What the IOU form produces: checked values, and who the IOU is with. */
+export interface IouFields extends Pick<Iou, "amount" | "note" | "date" | "direction"> {
+  person: PersonChoice;
 }
 
-/** Save a new IOU and return it with its generated id. */
-export function addIou(iou: Omit<Iou, "id">): Promise<StorageResult<Iou>> {
-  return transact(async (tx) => {
-    const created: Iou = { ...iou, id: newId() };
-    await tx.put(RECORD_KEY, [...(await readList(tx)), created]);
-    return created;
+/** Save a new IOU, adding its person if new. Undefined if the chosen person no longer exists. */
+export function addIou(fields: IouFields): Promise<StorageResult<{ iou: Iou; person: Person } | undefined>> {
+  return update((data) => {
+    const { person: choice, ...rest } = fields;
+    const resolved = resolvePerson(data.people, choice);
+    if (!resolved) return { value: undefined };
+    const iou: Iou = { ...rest, id: newId(), personId: resolved.person.id, paid: false };
+    return { next: { people: resolved.people, ious: [...data.ious, iou] }, value: { iou, person: resolved.person } };
   });
 }
 
-/** Change fields on one IOU. The value is undefined if the id isn't found. */
-export function updateIou(id: string, changes: Partial<Omit<Iou, "id">>): Promise<StorageResult<Iou | undefined>> {
-  return transact(async (tx) => {
-    const ious = await readList(tx);
-    const index = ious.findIndex((i) => i.id === id);
-    if (index === -1) return undefined;
-    const updated: Iou = { ...ious[index], ...changes, id };
-    ious[index] = updated;
-    await tx.put(RECORD_KEY, ious);
-    return updated;
+/** Change an IOU's details, including who it's with. Undefined if the IOU or person is gone. */
+export function editIou(id: string, fields: IouFields): Promise<StorageResult<Iou | undefined>> {
+  return update((data) => {
+    const current = data.ious.find((i) => i.id === id);
+    const { person: choice, ...rest } = fields;
+    const resolved = current && resolvePerson(data.people, choice);
+    if (!current || !resolved) return { value: undefined };
+    const edited: Iou = { ...current, ...rest, personId: resolved.person.id };
+    return { next: { people: resolved.people, ious: data.ious.map((i) => (i.id === id ? edited : i)) }, value: edited };
   });
 }
 
-/** Remove one IOU. The value is false if the id isn't found. */
+/** Change paid status (or other fields that don't involve the person). Undefined if the id isn't found. */
+export function updateIou(id: string, changes: Partial<Omit<Iou, "id" | "personId">>): Promise<StorageResult<Iou | undefined>> {
+  return update((data) => {
+    const current = data.ious.find((i) => i.id === id);
+    if (!current) return { value: undefined };
+    const changed: Iou = { ...current, ...changes, id };
+    return { next: { ...data, ious: data.ious.map((i) => (i.id === id ? changed : i)) }, value: changed };
+  });
+}
+
+/** Remove one IOU. The value is false if the id isn't found. Its person stays. */
 export function deleteIou(id: string): Promise<StorageResult<boolean>> {
-  return transact(async (tx) => {
-    const ious = await readList(tx);
-    const remaining = ious.filter((i) => i.id !== id);
-    if (remaining.length === ious.length) return false;
-    await tx.put(RECORD_KEY, remaining);
-    return true;
+  return update((data) => {
+    if (!data.ious.some((i) => i.id === id)) return { value: false };
+    return { next: { ...data, ious: data.ious.filter((i) => i.id !== id) }, value: true };
   });
 }
 
-/** Replace the whole saved list. */
-export function replaceIous(ious: Iou[]): Promise<StorageResult<Iou[]>> {
-  return transact(async (tx) => {
-    await tx.put(RECORD_KEY, ious);
-    return ious;
+export type PersonSave = Exclude<ProfileUpdate, { status: "saved" }> | { status: "saved"; person: Person };
+
+/** Save a person's profile. A name that belongs to someone else saves nothing and reports a conflict. */
+export function savePerson(id: string, profile: PersonProfile): Promise<StorageResult<PersonSave>> {
+  return update<PersonSave>((data) => {
+    const result = updateProfile(data, id, profile);
+    if (result.status !== "saved") return { value: result };
+    return { next: result.data, value: { status: "saved", person: result.person } };
   });
 }
 
-/** Add IOUs whose ids are new. An IOU already on this device is kept unchanged. */
-export function mergeIous(incoming: Iou[]): Promise<StorageResult<{ added: number; kept: number }>> {
-  return transact(async (tx) => {
-    const current = await readList(tx);
-    const ids = new Set(current.map((i) => i.id));
-    const fresh = incoming.filter((i) => !ids.has(i.id));
-    if (fresh.length > 0) await tx.put(RECORD_KEY, [...current, ...fresh]);
-    return { added: fresh.length, kept: incoming.length - fresh.length };
+/** Merge one person into another (see mergePeople). Undefined if either is gone. */
+export function mergePerson(fromId: string, intoId: string, edits?: PersonProfile): Promise<StorageResult<Person | undefined>> {
+  return update((data) => {
+    const merged = mergePeople(data, fromId, intoId, edits);
+    return merged ? { next: merged.data, value: merged.person } : { value: undefined };
+  });
+}
+
+/** Replace everything with this data. */
+export function replaceData(data: PayBackData): Promise<StorageResult<true>> {
+  return update(() => ({ next: data, value: true as const }));
+}
+
+/** Add a backup's people and IOUs to this device's (see mergeData). */
+export function mergeImport(incoming: PayBackData): Promise<StorageResult<MergeCounts>> {
+  return update((data) => {
+    const merged = mergeData(data, incoming);
+    return { next: merged.counts.added + merged.counts.peopleAdded > 0 ? merged.data : undefined, value: merged.counts };
   });
 }
 
 /**
- * Delete every IOU, including the old localStorage copies. The list is emptied
+ * Delete every person and IOU, including the older copies. The data is emptied
  * rather than removed, so old data can't be migrated back in afterwards. This
- * doesn't read the list, so it also recovers from unreadable saved data.
+ * doesn't read the data, so it also recovers from unreadable saved data.
  */
-export async function clearAllIous(): Promise<StorageResult<true>> {
-  const cleared = await replaceIous([]);
+export async function clearAllData(): Promise<StorageResult<true>> {
+  const cleared = await transact(async (tx) => {
+    await tx.put(DATA_KEY, { people: [], ious: [] } satisfies PayBackData);
+    await tx.delete(V1_RECORD_KEY);
+    return true as const;
+  });
   if (!cleared.ok) return cleared;
   try {
     localStorage.removeItem(LEGACY_KEY);

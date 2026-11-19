@@ -1,4 +1,4 @@
-import type { Iou } from "../types/iou";
+import type { Iou, Person } from "../types/iou";
 
 // Work in whole cents so sums like 0.1 + 0.2 don't drift.
 const toCents = (amount: number) => Math.round(amount * 100);
@@ -31,11 +31,8 @@ export const signedAmount = (iou: Iou) => (iou.direction === "owesMe" ? iou.amou
 /** The IOU's note, or a plain description when it has none. */
 export const iouLabel = (iou: Iou) => iou.note || (iou.direction === "owesMe" ? "Money they owe you" : "Money you owe them");
 
-/** Names match ignoring case and surrounding spaces: "Alex " and "alex" are one person. */
-export const personKey = (name: string) => name.trim().toLowerCase();
-
 export interface PersonBalance {
-  /** Name as first entered. */
+  id: string;
   name: string;
   /** Positive: they owe the user. Negative: the user owes them. */
   balance: number;
@@ -43,22 +40,24 @@ export interface PersonBalance {
 }
 
 /**
- * One entry per person (names matched ignoring case and surrounding spaces),
- * biggest open balance first, settled people last.
+ * One entry per person, including people with no IOUs: biggest open balance
+ * first, settled people last.
  */
-export function balancesByPerson(ious: Iou[]): PersonBalance[] {
-  const people = new Map<string, { name: string; cents: number; openCount: number }>();
+export function balancesByPerson(ious: Iou[], people: Person[]): PersonBalance[] {
+  const byId = new Map(people.map((p) => [p.id, { id: p.id, name: p.name, cents: 0, openCount: 0 }]));
   for (const iou of ious) {
-    const key = personKey(iou.person);
-    const entry = people.get(key) ?? { name: iou.person.trim(), cents: 0, openCount: 0 };
+    const entry = byId.get(iou.personId);
+    if (!entry) continue;
     entry.cents += signedCents(iou);
     if (!iou.paid) entry.openCount += 1;
-    people.set(key, entry);
   }
-  return [...people.values()]
-    .map(({ name, cents, openCount }) => ({ name, balance: cents / 100, openCount }))
+  return [...byId.values()]
+    .map(({ id, name, cents, openCount }) => ({ id, name, balance: cents / 100, openCount }))
     .sort((a, b) => Math.abs(b.balance) - Math.abs(a.balance) || a.name.localeCompare(b.name));
 }
+
+/** The person an IOU is with, by id. */
+export const personOf = (people: Person[], iou: Iou) => people.find((p) => p.id === iou.personId);
 
 const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 

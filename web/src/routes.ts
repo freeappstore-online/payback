@@ -4,7 +4,7 @@ export const ROUTES = {
   settings: "/settings",
   addIou: "/add",
   interest: "/add/interest",
-  person: (name: string) => `/person/${encodeURIComponent(name)}`,
+  person: (id: string) => `/person/${encodeURIComponent(id)}`,
   loan: (id: string) => `/loan/${encodeURIComponent(id)}`,
 } as const;
 
@@ -16,7 +16,8 @@ export type Route =
   | { page: "settings" }
   | { page: "addIou" }
   | { page: "interest" }
-  | { page: "person"; name: string }
+  /** `id` is a person's id; older links used their name, which still resolves. */
+  | { page: "person"; id: string }
   | { page: "loan"; id: string }
   | { page: "notFound" };
 
@@ -36,7 +37,7 @@ export function matchRoute(path: string): Route {
   if (clean === ROUTES.addIou) return { page: "addIou" };
   if (clean === ROUTES.interest) return { page: "interest" };
   const person = clean.match(/^\/person\/([^/]+)$/);
-  if (person) return { page: "person", name: decodeSegment(person[1]) };
+  if (person) return { page: "person", id: decodeSegment(person[1]) };
   const loan = clean.match(/^\/loan\/([^/]+)$/);
   if (loan) return { page: "loan", id: decodeSegment(loan[1]) };
   return { page: "notFound" };
