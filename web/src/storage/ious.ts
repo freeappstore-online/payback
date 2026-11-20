@@ -1,6 +1,7 @@
 import type { RecordTransaction, StorageFailure, StorageResult } from "@freeappstore/sdk/persist";
 import { openStore, withTransaction } from "../../../fas-capabilities/persistence";
 import {
+  deletePerson,
   fromLegacy,
   isLegacyIou,
   isLegacyIouList,
@@ -168,6 +169,14 @@ export function mergePerson(fromId: string, intoId: string, edits?: PersonProfil
   return update((data) => {
     const merged = mergePeople(data, fromId, intoId, edits);
     return merged ? { next: merged.data, value: merged.person } : { value: undefined };
+  });
+}
+
+/** Delete a person and every IOU with them. The value is how many IOUs went, or undefined if the person was already gone. */
+export function removePerson(id: string): Promise<StorageResult<number | undefined>> {
+  return update((data) => {
+    const removed = deletePerson(data, id);
+    return removed ? { next: removed.data, value: removed.removedIous } : { value: undefined };
   });
 }
 

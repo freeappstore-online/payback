@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LegacyIou, PayBackData } from "../types/iou";
-import { findByName, fromLegacy, isPayBackData, mergeData, mergePeople, resolvePerson, updateProfile } from "./people";
+import { deletePerson, findByName, fromLegacy, isPayBackData, mergeData, mergePeople, resolvePerson, updateProfile } from "./people";
 
 const base = { amount: 10, note: "", date: "2026-10-01", direction: "owesMe" as const, paid: false };
 const legacy = (id: string, person: string): LegacyIou => ({ ...base, id, person });
@@ -88,6 +88,22 @@ describe("updateProfile and mergePeople", () => {
     expect(r?.data.ious.every((i) => i.personId === "p1")).toBe(true);
     expect(r?.data.ious).toHaveLength(3);
     expect(isPayBackData(r?.data)).toBe(true);
+  });
+});
+
+describe("deletePerson", () => {
+  const data: PayBackData = {
+    people: [{ id: "p1", name: "Sam" }, { id: "p2", name: "Alex" }],
+    ious: [{ ...base, id: "a", personId: "p1" }, { ...base, id: "b", personId: "p2" }, { ...base, id: "c", personId: "p1" }],
+  };
+  it("removes the person and only their IOUs", () => {
+    const r = deletePerson(data, "p1");
+    expect(r?.removedIous).toBe(2);
+    expect(r?.data).toEqual({ people: [{ id: "p2", name: "Alex" }], ious: [{ ...base, id: "b", personId: "p2" }] });
+    expect(isPayBackData(r?.data)).toBe(true);
+  });
+  it("reports a person who is already gone", () => {
+    expect(deletePerson(data, "nobody")).toBeUndefined();
   });
 });
 

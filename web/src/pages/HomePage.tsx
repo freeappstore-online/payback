@@ -6,8 +6,31 @@ import { ROUTES, type Navigate } from "../routes";
 import { useIous } from "../storage/useIous";
 
 function personLine(p: PersonBalance) {
-  const who = p.balance > 0 ? "Owes you" : p.balance < 0 ? "You owe" : "Settled up";
-  return p.openCount > 0 ? `${who} · ${p.openCount} open` : who;
+  if (p.openCount === 0) return "Settled up";
+  // Open IOUs that cancel out (they owe $10, you owe $10) aren't settled, just even.
+  const who = p.balance > 0 ? "Owes you" : p.balance < 0 ? "You owe" : "Even";
+  return `${who} · ${p.openCount} open`;
+}
+
+function PersonRows({ people, navigate }: { people: PersonBalance[]; navigate: Navigate }) {
+  return (
+    <ul className="flex flex-col gap-2">
+      {people.map((p) => (
+        <li
+          key={p.id}
+          className="rounded-lg border border-line bg-card shadow-sm [&>button]:rounded-lg [&>button]:border-b-0 [&>button]:px-3 [&>button]:py-3"
+        >
+          <ListRow
+            icon={<Initials name={p.name} balance={p.balance} />}
+            title={p.name}
+            subtitle={personLine(p)}
+            trailing={<span className={`font-bold ${balanceTone(p.balance)}`}>{formatSigned(p.balance)}</span>}
+            onClick={() => navigate(ROUTES.person(p.id))}
+          />
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 export function HomePage({ navigate }: { navigate: Navigate }) {
@@ -53,6 +76,9 @@ export function HomePage({ navigate }: { navigate: Navigate }) {
 
   const { owedToMe, iOwe, net } = totals(ious);
   const people = balancesByPerson(ious, saved);
+  // Biggest open balance first (balancesByPerson's order); people with nothing open go in a collapsed section.
+  const open = people.filter((p) => p.openCount > 0);
+  const settled = people.filter((p) => p.openCount === 0);
 
   // People are sorted by biggest open balance, so the first unsettled one is the most pressing.
   const settleUp = () => {
@@ -96,22 +122,27 @@ export function HomePage({ navigate }: { navigate: Navigate }) {
       </div>
 
       <h2 className="mt-8 mb-3 text-lg font-semibold text-ink-strong">People</h2>
-      <ul className="flex flex-col gap-2">
-        {people.map((p) => (
-          <li
-            key={p.id}
-            className="rounded-lg border border-line bg-card shadow-sm [&>button]:rounded-lg [&>button]:border-b-0 [&>button]:px-3 [&>button]:py-3"
-          >
-            <ListRow
-              icon={<Initials name={p.name} balance={p.balance} />}
-              title={p.name}
-              subtitle={personLine(p)}
-              trailing={<span className={`font-bold ${balanceTone(p.balance)}`}>{formatSigned(p.balance)}</span>}
-              onClick={() => navigate(ROUTES.person(p.id))}
-            />
-          </li>
-        ))}
-      </ul>
+      {open.length > 0 ? (
+        <PersonRows people={open} navigate={navigate} />
+      ) : (
+        <p className="rounded-lg border border-line bg-card p-4 text-muted">Nobody has anything open right now.</p>
+      )}
+
+      {settled.length > 0 && (
+        <details className="group mt-6">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-sm text-ink-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
+            <span aria-hidden="true" className="inline-block text-lg transition-transform group-open:rotate-90">
+              ›
+            </span>
+            <h2 className="text-lg font-semibold">
+              Settled up <span className="font-normal text-muted">({settled.length})</span>
+            </h2>
+          </summary>
+          <div className="mt-3">
+            <PersonRows people={settled} navigate={navigate} />
+          </div>
+        </details>
+      )}
     </>
   );
 }

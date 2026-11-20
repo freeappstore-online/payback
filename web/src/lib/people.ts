@@ -191,6 +191,13 @@ export function mergePeople(
   };
 }
 
+/** Remove a person and every IOU with them. Undefined if they're already gone. */
+export function deletePerson(data: PayBackData, id: string): { data: PayBackData; removedIous: number } | undefined {
+  if (!data.people.some((p) => p.id === id)) return undefined;
+  const ious = data.ious.filter((i) => i.personId !== id);
+  return { data: { people: data.people.filter((p) => p.id !== id), ious }, removedIous: data.ious.length - ious.length };
+}
+
 export interface MergeCounts {
   /** IOUs from the file that were new here. */
   added: number;

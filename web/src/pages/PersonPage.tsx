@@ -8,7 +8,7 @@ import { findByName } from "../lib/people";
 import type { RouteDraft } from "../lib/useRouteDraft";
 import { pwa } from "../pwa";
 import { ROUTES, type Navigate } from "../routes";
-import { deleteIou, mergePerson, savePerson, storageProblem, updateIou } from "../storage/ious";
+import { deleteIou, mergePerson, removePerson, savePerson, storageProblem, updateIou } from "../storage/ious";
 import { useIouSaver, useIous } from "../storage/useIous";
 import type { Iou, Person, PersonProfile } from "../types/iou";
 
@@ -26,6 +26,7 @@ export function PersonPage({ id, navigate, edit }: { id: string; navigate: Navig
   const save = useIouSaver(reload);
   const [toDelete, setToDelete] = useState<Iou | null>(null);
   const [pendingMerge, setPendingMerge] = useState<PendingMerge | null>(null);
+  const [confirmingDeletePerson, setConfirmingDeletePerson] = useState(false);
   const openHeading = useRef<HTMLHeadingElement>(null);
   const paidSummary = useRef<HTMLElement>(null);
 
@@ -145,6 +146,24 @@ export function PersonPage({ id, navigate, edit }: { id: string; navigate: Navig
     navigate(ROUTES.person(result.value.id));
   };
 
+  const deleteThisPerson = async () => {
+    setConfirmingDeletePerson(false);
+    const result = await removePerson(person.id);
+    if (!result.ok) {
+      toast.show(`Couldn't delete. ${storageProblem(result.reason)}`, { variant: "error" });
+      return;
+    }
+    if (result.value === undefined) {
+      toast.show("This person is no longer on this device.", { variant: "error" });
+      await reload();
+      return;
+    }
+    edit.end();
+    const removed = result.value;
+    toast.show(`Deleted ${person.name}${removed > 0 ? ` and ${removed === 1 ? "1 IOU" : `${removed} IOUs`}` : ""}.`, { variant: "success" });
+    navigate(ROUTES.home);
+  };
+
   const { net } = totals(ious);
   const addHref = `${ROUTES.addIou}?personId=${encodeURIComponent(person.id)}`;
   const header = (
@@ -223,9 +242,14 @@ export function PersonPage({ id, navigate, edit }: { id: string; navigate: Navig
         ) : (
           <p className="mt-2 text-muted">No contact details or note yet.</p>
         )}
-        <ActionButton id="profile-edit" className="mt-4" onClick={startEditing}>
-          Edit profile
-        </ActionButton>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <ActionButton id="profile-edit" onClick={startEditing}>
+            Edit profile
+          </ActionButton>
+          <ActionButton variant="danger" onClick={() => setConfirmingDeletePerson(true)}>
+            Delete person
+          </ActionButton>
+        </div>
       </section>
 
       <section aria-label="Balance" className="mt-4 rounded-lg border border-line bg-card p-5 shadow-sm">
@@ -302,6 +326,20 @@ export function PersonPage({ id, navigate, edit }: { id: string; navigate: Navig
         variant="danger"
         onConfirm={() => void confirmDelete()}
         onCancel={() => setToDelete(null)}
+      />
+
+      <ConfirmDialog
+        open={confirmingDeletePerson}
+        title={`Delete ${person.name}?`}
+        message={
+          ious.length === 0
+            ? `${person.name} will be removed from this device. They have no IOUs. This can't be undone.`
+            : `${person.name} and ${ious.length === 1 ? "their 1 IOU" : `all ${ious.length} of their IOUs`} (${open.length} open, ${paid.length} paid) will be deleted from this device. This can't be undone.`
+        }
+        confirmLabel="Delete person"
+        variant="danger"
+        onConfirm={() => void deleteThisPerson()}
+        onCancel={() => setConfirmingDeletePerson(false)}
       />
     </>
   );
