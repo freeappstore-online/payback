@@ -3,12 +3,13 @@ import { ConfirmDialog, EmptyState, PageHeader, useDocumentTitle, useToast } fro
 import { Initials, balanceTone } from "../components/person";
 import { PersonForm, type ProfileDraft, type ProfileErrors, draftFromPerson } from "../components/PersonForm";
 import { ActionButton, IousPending, NavButton } from "../components/ui";
-import { formatDate, formatMoney, formatSigned, iouLabel as label, signedAmount as signed, todayIso, totals } from "../lib/balances";
+import { formatDate, formatMoney, formatSigned, iouLabel as label, signedAmount as signed, signedOutstanding, todayIso, totals } from "../lib/balances";
+import { lastPaidNumber, nextUnpaid, outstandingCents } from "../lib/repayments";
 import { findByName } from "../lib/people";
 import type { RouteDraft } from "../lib/useRouteDraft";
 import { pwa } from "../pwa";
 import { ROUTES, type Navigate } from "../routes";
-import { deleteIou, mergePerson, removePerson, savePerson, storageProblem, updateIou } from "../storage/ious";
+import { deleteIou, markPayment, mergePerson, removePerson, savePerson, storageProblem, updateIou } from "../storage/ious";
 import { useIouSaver, useIous } from "../storage/useIous";
 import type { Iou, Person, PersonProfile } from "../types/iou";
 
@@ -78,6 +79,28 @@ export function PersonPage({ id, navigate, edit }: { id: string; navigate: Navig
   const markPaid = async (iou: Iou) => {
     if (await save(() => updateIou(iou.id, { paid: true, paidDate: todayIso() }), `Marked paid: ${label(iou)} (${formatMoney(iou.amount)})`)) {
       // The button just disappeared; keep keyboard focus nearby.
+      openHeading.current?.focus();
+    }
+  };
+
+  // An IOU with a plan is paid one payment at a time. Focus stays on the button
+  // unless this was the last payment, when the card moves to Paid.
+  const payNext = async (iou: Iou) => {
+    const next = nextUnpaid(iou);
+    if (!next) return;
+    const left = outstandingCents(iou) - next.cents;
+    const message =
+      left === 0
+        ? `Payment ${next.number} paid. ${label(iou)} is fully paid.`
+        : `Payment ${next.number} paid (${formatMoney(next.cents / 100)}). ${formatMoney(left / 100)} left on ${label(iou)}.`;
+    if ((await save(() => markPayment(iou.id, next.number, true, todayIso()), message)) && left === 0) openHeading.current?.focus();
+  };
+
+  // Undoes the most recent payment, which reopens the IOU.
+  const undoLastPayment = async (iou: Iou) => {
+    const number = lastPaidNumber(iou);
+    if (number === undefined) return;
+    if (await save(() => markPayment(iou.id, number, false, todayIso()), `Payment ${number} moved back to unpaid: ${label(iou)}`)) {
       openHeading.current?.focus();
     }
   };
@@ -271,16 +294,34 @@ export function PersonPage({ id, navigate, edit }: { id: string; navigate: Navig
         </p>
       ) : (
         <ul className="flex flex-col gap-2">
-          {open.map((iou) => (
-            <IouCard key={iou.id} iou={iou} navigate={navigate} meta={`${formatDate(iou.date)} · ${iou.direction === "owesMe" ? "They owe you" : "You owe"}`}>
-              <ActionButton variant="primary" onClick={() => void markPaid(iou)}>
-                Mark paid
-              </ActionButton>
-              <ActionButton variant="danger" onClick={() => setToDelete(iou)} aria-label={`Delete ${label(iou)}`}>
-                Delete
-              </ActionButton>
-            </IouCard>
-          ))}
+          {open.map((iou) => {
+            const next = nextUnpaid(iou);
+            return (
+              <IouCard
+                key={iou.id}
+                iou={iou}
+                navigate={navigate}
+                meta={`${formatDate(iou.date)} · ${iou.direction === "owesMe" ? "They owe you" : "You owe"}${planProgress(iou)}`}
+              >
+                {next ? (
+                  <ActionButton
+                    variant="primary"
+                    onClick={() => void payNext(iou)}
+                    aria-label={`Mark payment ${next.number} paid: ${label(iou)}, ${formatMoney(next.cents / 100)}`}
+                  >
+                    Mark payment {next.number} paid
+                  </ActionButton>
+                ) : (
+                  <ActionButton variant="primary" onClick={() => void markPaid(iou)}>
+                    Mark paid
+                  </ActionButton>
+                )}
+                <ActionButton variant="danger" onClick={() => setToDelete(iou)} aria-label={`Delete ${label(iou)}`}>
+                  Delete
+                </ActionButton>
+              </IouCard>
+            );
+          })}
         </ul>
       )}
 
@@ -306,9 +347,15 @@ export function PersonPage({ id, navigate, edit }: { id: string; navigate: Navig
                 settled
                 meta={`${formatDate(iou.date)} · Paid ${iou.paidDate ? formatDate(iou.paidDate) : ""}`.trim()}
               >
-                <ActionButton onClick={() => void undoPaid(iou)} aria-label={`Undo paid: ${label(iou)}`}>
-                  Undo
-                </ActionButton>
+                {iou.interest ? (
+                  <ActionButton onClick={() => void undoLastPayment(iou)} aria-label={`Undo last payment: ${label(iou)}`}>
+                    Undo last payment
+                  </ActionButton>
+                ) : (
+                  <ActionButton onClick={() => void undoPaid(iou)} aria-label={`Undo paid: ${label(iou)}`}>
+                    Undo
+                  </ActionButton>
+                )}
                 <ActionButton variant="danger" onClick={() => setToDelete(iou)} aria-label={`Delete ${label(iou)}`}>
                   Delete
                 </ActionButton>
@@ -389,11 +436,18 @@ function IouCard({
           </a>
           <p className="text-sm text-muted">{meta}</p>
         </div>
+        {/* Open IOUs show what is still owed; paid ones show the full amount repaid. */}
         <p className={`shrink-0 font-bold ${settled ? "text-muted line-through" : balanceTone(signed(iou))}`}>
-          {formatSigned(signed(iou))}
+          {formatSigned(settled ? signed(iou) : signedOutstanding(iou))}
         </p>
       </div>
       <div className="relative flex flex-wrap gap-2">{children}</div>
     </li>
   );
+}
+
+/** " · 3 of 12 payments made" for an IOU with a plan. */
+function planProgress(iou: Iou) {
+  const plan = iou.interest;
+  return plan ? ` · ${plan.paidPayments?.length ?? 0} of ${plan.months} payments made` : "";
 }

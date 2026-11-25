@@ -56,15 +56,6 @@ export function NavButton({
   );
 }
 
-/** Placeholder body for screens that are not built yet. */
-export function ComingSoon({ children }: { children: ReactNode }) {
-  return (
-    <p className="rounded border border-line bg-accent-soft px-4 py-3 text-ink">
-      <strong className="text-accent-deep">Coming soon.</strong> {children}
-    </p>
-  );
-}
-
 /** What a screen shows until its saved IOUs are ready: a spinner, or the error with a retry. */
 export function IousPending({ state, onRetry }: { state: Exclude<IousState, { status: "ready" }>; onRetry: () => void }) {
   if (state.status === "loading") {

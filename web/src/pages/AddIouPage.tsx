@@ -1,12 +1,20 @@
 import { PageHeader, useDocumentTitle, useToast } from "@freeappstore/sdk/ui";
-import { type IouDraft, IouForm } from "../components/IouForm";
-import { Actions, IousPending, NavButton } from "../components/ui";
+import { type IouDraft, IouForm, noPlan } from "../components/IouForm";
+import { IousPending, NavButton } from "../components/ui";
 import { formatMoney, todayIso } from "../lib/balances";
 import { ROUTES, type Navigate } from "../routes";
 import { addIou, type IouFields, storageProblem } from "../storage/ious";
 import { useIous } from "../storage/useIous";
 
-export const emptyDraft = (): IouDraft => ({ personId: "", newPerson: "", amount: "", note: "", date: todayIso(), direction: "owesMe" });
+export const emptyDraft = (): IouDraft => ({
+  personId: "",
+  newPerson: "",
+  amount: "",
+  note: "",
+  date: todayIso(),
+  direction: "owesMe",
+  ...noPlan,
+});
 
 /**
  * Links can preset the form: /add?direction=owesMe|iOwe (Home buttons) and
@@ -51,8 +59,11 @@ export function AddIouPage({
     }
     const { person } = saved.value;
     const { amount } = fields;
+    const plan = fields.interest ? ` over ${fields.interest.months} ${fields.interest.months === 1 ? "month" : "months"}` : "";
     toast.show(
-      fields.direction === "owesMe" ? `Saved: ${person.name} owes you ${formatMoney(amount)}` : `Saved: you owe ${person.name} ${formatMoney(amount)}`,
+      fields.direction === "owesMe"
+        ? `Saved: ${person.name} owes you ${formatMoney(amount)}${plan}`
+        : `Saved: you owe ${person.name} ${formatMoney(amount)}${plan}`,
       { variant: "success" },
     );
     setDraft(() => emptyDraft());
@@ -77,11 +88,6 @@ export function AddIouPage({
           </NavButton>
         </IouForm>
       )}
-      <Actions>
-        <NavButton variant="link" href={ROUTES.interest} onNavigate={navigate}>
-          Add interest &amp; repayments (coming soon)
-        </NavButton>
-      </Actions>
     </>
   );
 }

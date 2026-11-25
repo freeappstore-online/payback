@@ -12,9 +12,15 @@ export const MAX_BACKUP_BYTES = DEFAULT_BACKUP_MAX_BYTES;
 /**
  * Backup versions:
  * 1. `{ ious }`, each IOU naming its person as typed text.
- * 2. `{ people, ious }`, each IOU pointing at a person by id (current).
+ * 2. `{ people, ious }`, each IOU pointing at a person by id.
+ * 3. As 2, and an IOU's interest plan can record which monthly payments are
+ *    paid (current). A version 2 file is already valid version 3 data, because
+ *    the paid payments are optional; older apps refuse version 3 files rather
+ *    than silently dropping the payments.
  */
-const CURRENT_VERSION = 2;
+const CURRENT_VERSION = 3;
+/** The first version where people are records. */
+const PEOPLE_VERSION = 2;
 
 const isVersion1 = (value: unknown): value is { ious: unknown[] } => {
   if (typeof value !== "object" || value === null || !("ious" in value) || !isLegacyIouList(value.ious)) return false;
@@ -22,12 +28,13 @@ const isVersion1 = (value: unknown): value is { ious: unknown[] } => {
 };
 
 const schema: BackupSchema<PayBackData> = {
-  supportedVersions: [1, CURRENT_VERSION],
+  supportedVersions: [1, PEOPLE_VERSION, CURRENT_VERSION],
   currentVersion: CURRENT_VERSION,
   validate: isPayBackData,
   migrate: ({ version, data }) => {
     // Old backups become people + IOUs the same way old saved data does.
     if (version === 1 && isVersion1(data) && isLegacyIouList(data.ious)) return fromLegacy(data.ious);
+    if (version === PEOPLE_VERSION && isPayBackData(data)) return data;
     throw new Error("Old backup did not match the app schema.");
   },
   counts: (data) => ({ people: data.people.length, ious: data.ious.length }),
@@ -44,7 +51,7 @@ export interface BackupSummary {
   data: PayBackData;
   /** ISO timestamp from the device that made the backup. */
   exportedAt: string;
-  /** True for a backup made before people were records. */
+  /** True for a backup made before people were records (people are made from names). */
   oldFormat: boolean;
   /** Each person's open balance, as the backup's owner recorded it. */
   people: PersonBalance[];
@@ -64,7 +71,7 @@ export async function inspectBackup(raw: string): Promise<BackupResult<BackupSum
     value: {
       data,
       exportedAt: preview.exportedAt,
-      oldFormat: preview.version < CURRENT_VERSION,
+      oldFormat: preview.version < PEOPLE_VERSION,
       people: balancesByPerson(data.ious, data.people),
       totals: totals(data.ious),
     },

@@ -1,5 +1,7 @@
 import { type FormEvent, type ReactNode, useRef, useState } from "react";
+import { formatMoney } from "../lib/balances";
 import { cleanName, findByName, personLabel, sortPeople } from "../lib/people";
+import { addMonths, checkPlan, isIsoDate, PLAN_LIMITS, planSummary } from "../lib/repayments";
 import type { IouFields } from "../storage/ious";
 import type { Iou, IouDirection, Person } from "../types/iou";
 
@@ -16,7 +18,18 @@ export interface IouDraft {
   note: string;
   date: string;
   direction: IouDirection;
+  /** True when "Add interest & repayments" is ticked. */
+  plan: boolean;
+  /** Annual interest rate in %, as typed. */
+  rate: string;
+  /** Number of monthly payments, as typed. */
+  months: string;
+  /** ISO date of the first payment. */
+  firstPayment: string;
 }
+
+/** Plan fields for an IOU without a plan (the box starts unticked). */
+export const noPlan = { plan: false, rate: "", months: "", firstPayment: "" } as const;
 
 /** A saved IOU as form values, for editing. */
 export const draftFromIou = (iou: Iou): IouDraft => ({
@@ -26,11 +39,15 @@ export const draftFromIou = (iou: Iou): IouDraft => ({
   note: iou.note,
   date: iou.date,
   direction: iou.direction,
+  ...(iou.interest
+    ? { plan: true, rate: String(iou.interest.annualRate), months: String(iou.interest.months), firstPayment: iou.interest.firstPaymentDate }
+    : noPlan),
 });
 
 const parseAmount = (amount: string) => Number(amount.replace(",", "."));
 
-type Field = "person" | "newPerson" | "amount" | "date";
+type Field = "person" | "newPerson" | "amount" | "date" | "rate" | "months" | "firstPayment";
+const FIELD_ORDER = ["person", "newPerson", "amount", "date", "rate", "months", "firstPayment"] as const;
 type Errors = Partial<Record<Field, string>>;
 
 /** Typing a new name is shown when there's nobody to pick yet, or "Add a new person" is chosen. */
@@ -47,7 +64,24 @@ function validate(d: IouDraft, people: Person[]): Errors {
   if (!d.amount.trim() || !Number.isFinite(amount)) errors.amount = "Enter an amount, like 12.50.";
   else if (amount <= 0) errors.amount = "The amount must be more than 0.";
   if (!d.date) errors.date = "Pick a date.";
+  else if (!isIsoDate(d.date)) errors.date = "Enter a real date, like 2026-11-25.";
+  if (d.plan) {
+    const checked = checkPlan(d);
+    Object.assign(errors, checked.errors);
+    // Rounding can't make a payment out of less than a cent.
+    if (checked.plan && !errors.amount && Math.round(amount * 100) < checked.plan.months) {
+      errors.months = "That would be less than 1 cent a month. Use fewer months.";
+    }
+  }
   return errors;
+}
+
+/** The plan's amounts, or undefined while any value it needs is missing or invalid. */
+function preview(d: IouDraft) {
+  const amount = parseAmount(d.amount);
+  const { plan } = checkPlan(d);
+  if (!plan || !d.amount.trim() || !Number.isFinite(amount) || amount <= 0 || Math.round(amount * 100) < plan.months) return undefined;
+  return planSummary(Math.round(amount * 100) / 100, plan);
 }
 
 const inputClass =
@@ -56,7 +90,8 @@ const inputClass =
 /**
  * The IOU fields and their checks, shared by Add an IOU and the Loan page's Edit.
  * `onSave` gets checked values only after every check passes. `children` goes
- * beside the submit button (e.g. Cancel).
+ * beside the submit button (e.g. Cancel). `paidPayments` is how many of the
+ * saved plan's payments are already paid, so editing can say what happens to them.
  */
 export function IouForm({
   draft,
@@ -64,6 +99,7 @@ export function IouForm({
   people,
   onSave,
   submitLabel,
+  paidPayments = 0,
   children,
 }: {
   draft: IouDraft;
@@ -71,6 +107,7 @@ export function IouForm({
   people: Person[];
   onSave: (fields: IouFields) => Promise<unknown>;
   submitLabel: string;
+  paidPayments?: number;
   children?: ReactNode;
 }) {
   const [errors, setErrors] = useState<Errors>({});
@@ -79,6 +116,9 @@ export function IouForm({
     newPerson: useRef<HTMLInputElement>(null),
     amount: useRef<HTMLInputElement>(null),
     date: useRef<HTMLInputElement>(null),
+    rate: useRef<HTMLInputElement>(null),
+    months: useRef<HTMLInputElement>(null),
+    firstPayment: useRef<HTMLInputElement>(null),
   };
   // Blocks a second Enter or click from saving twice.
   const saving = useRef(false);
@@ -90,7 +130,7 @@ export function IouForm({
 
   const set = <K extends keyof IouDraft>(key: K, value: IouDraft[K]) => {
     setDraft((d) => ({ ...d, [key]: value }));
-    const field = key === "personId" ? "person" : key;
+    const field: string = key === "personId" ? "person" : key;
     if (field in errors) setErrors((e) => ({ ...e, [field]: undefined, ...(key === "personId" ? { newPerson: undefined } : {}) }));
   };
 
@@ -99,7 +139,7 @@ export function IouForm({
     if (saving.current) return;
     const found = validate(draft, people);
     setErrors(found);
-    const firstInvalid = (["person", "newPerson", "amount", "date"] as const).find((k) => found[k]);
+    const firstInvalid = FIELD_ORDER.find((k) => found[k]);
     if (firstInvalid) {
       refs[firstInvalid].current?.focus();
       return;
@@ -112,6 +152,7 @@ export function IouForm({
         note: draft.note.trim(),
         date: draft.date,
         direction: draft.direction,
+        interest: draft.plan ? checkPlan(draft).plan : undefined,
       });
     } finally {
       saving.current = false;
@@ -122,6 +163,17 @@ export function IouForm({
     const ids = [errors[key] && `${key}-error`, extra].filter(Boolean).join(" ");
     return { ...(errors[key] ? { "aria-invalid": true as const } : {}), ...(ids ? { "aria-describedby": ids } : {}) };
   };
+  const togglePlan = (on: boolean) => {
+    setDraft((d) => ({
+      ...d,
+      plan: on,
+      // Suggest a month after the IOU's date, the usual first payment.
+      firstPayment: on && !d.firstPayment && isIsoDate(d.date) ? addMonths(d.date, 1) : d.firstPayment,
+    }));
+    if (!on) setErrors((e) => ({ ...e, rate: undefined, months: undefined, firstPayment: undefined }));
+  };
+  const amounts = draft.plan ? preview(draft) : undefined;
+
   const errorText = (key: Field) =>
     errors[key] && (
       <p id={`${key}-error`} className="mt-1 text-sm font-semibold text-danger">
@@ -253,6 +305,116 @@ export function IouForm({
         />
       </div>
 
+      {/* A divider rather than a box, so the fields keep full width on a phone at large text sizes. */}
+      <div className="border-t border-line pt-4">
+        <label className="flex min-h-11 cursor-pointer items-center gap-3 font-semibold text-ink">
+          <input
+            type="checkbox"
+            checked={draft.plan}
+            onChange={(e) => togglePlan(e.target.checked)}
+            aria-describedby="plan-hint"
+            className="size-5 shrink-0 accent-accent"
+          />
+          Add interest &amp; repayments
+        </label>
+        <p id="plan-hint" className="text-sm text-muted">
+          Optional: spread this IOU over monthly payments, with or without interest.
+        </p>
+
+        {draft.plan && (
+          <fieldset aria-label="Interest and repayments" className="mt-4 flex flex-col gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="rate" className="mb-1 block font-semibold text-ink">
+                  Annual interest rate (%)
+                </label>
+                <input
+                  ref={refs.rate}
+                  id="rate"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  placeholder="e.g. 5"
+                  value={draft.rate}
+                  onChange={(e) => set("rate", e.target.value)}
+                  className={inputClass}
+                  {...described("rate", "rate-hint")}
+                />
+                <p id="rate-hint" className="mt-1 text-sm text-muted">
+                  {PLAN_LIMITS.minRate} to {PLAN_LIMITS.maxRate}. Use 0 for no interest.
+                </p>
+                {errorText("rate")}
+              </div>
+              <div>
+                <label htmlFor="months" className="mb-1 block font-semibold text-ink">
+                  Number of months
+                </label>
+                <input
+                  ref={refs.months}
+                  id="months"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder="e.g. 12"
+                  value={draft.months}
+                  onChange={(e) => set("months", e.target.value)}
+                  className={inputClass}
+                  {...described("months", "months-hint")}
+                />
+                <p id="months-hint" className="mt-1 text-sm text-muted">
+                  One payment a month, {PLAN_LIMITS.minMonths} to {PLAN_LIMITS.maxMonths}.
+                </p>
+                {errorText("months")}
+              </div>
+              <div>
+                <label htmlFor="firstPayment" className="mb-1 block font-semibold text-ink">
+                  First payment date
+                </label>
+                <input
+                  ref={refs.firstPayment}
+                  id="firstPayment"
+                  type="date"
+                  value={draft.firstPayment}
+                  onChange={(e) => set("firstPayment", e.target.value)}
+                  className={inputClass}
+                  {...described("firstPayment")}
+                />
+                {errorText("firstPayment")}
+              </div>
+            </div>
+
+            {paidPayments > 0 && (
+              <p role="note" className="rounded-sm border border-warning bg-warning-soft p-3 text-sm text-ink">
+                {paidPayments === 1 ? "1 payment is" : `${paidPayments} payments are`} already marked paid. Changing the plan
+                works out every payment again; paid payments stay paid unless you shorten the plan below them. Unticking the box
+                removes the plan and its payment record.
+              </p>
+            )}
+
+            <section aria-labelledby="preview-title" className="rounded-sm bg-accent-soft p-3">
+              <h3 id="preview-title" className="font-semibold text-ink-strong">
+                Preview
+              </h3>
+              {/* Announced politely as values change, so screen reader users hear the result of what they typed. */}
+              <div aria-live="polite">
+                {amounts ? (
+                  <dl className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    <PreviewItem term="Monthly payment">
+                      {formatMoney(amounts.monthly)}
+                      {amounts.lastPayment !== undefined && (
+                        <span className="block text-sm font-normal text-muted">Last payment {formatMoney(amounts.lastPayment)}</span>
+                      )}
+                    </PreviewItem>
+                    <PreviewItem term="Total interest">{formatMoney(amounts.totalInterest)}</PreviewItem>
+                    <PreviewItem term="Total to repay">{formatMoney(amounts.total)}</PreviewItem>
+                  </dl>
+                ) : (
+                  <p className="mt-1 text-sm text-muted">Fill in the amount, rate, months and first payment date to see the payments.</p>
+                )}
+              </div>
+            </section>
+          </fieldset>
+        )}
+      </div>
+
       <div className="flex flex-wrap gap-3">
         <button
           type="submit"
@@ -263,5 +425,14 @@ export function IouForm({
         {children}
       </div>
     </form>
+  );
+}
+
+function PreviewItem({ term, children }: { term: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-sm text-muted">{term}</dt>
+      <dd className="text-lg font-bold text-ink-strong [overflow-wrap:anywhere]">{children}</dd>
+    </div>
   );
 }

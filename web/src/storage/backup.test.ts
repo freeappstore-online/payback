@@ -1,0 +1,46 @@
+import { describe, expect, it } from "vitest";
+import { exportBackup } from "../../../fas-capabilities/backup";
+import type { PayBackData } from "../types/iou";
+import { inspectBackup } from "./backup";
+
+const iou = { id: "a", personId: "p1", amount: 1000, note: "Car", date: "2026-11-01", direction: "owesMe" as const, paid: false };
+const people = [{ id: "p1", name: "Sam" }];
+
+/** The text of a backup file as PayBack (at `version`) would write it. */
+async function file(data: unknown, version: number) {
+  const envelope = await exportBackup({ appId: "payback", data, version });
+  if (!envelope.ok) throw new Error(envelope.reason);
+  return JSON.stringify(envelope.value);
+}
+
+describe("backups with interest plans", () => {
+  it("keep the plan and its paid payments, and count only what is still owed", async () => {
+    const data: PayBackData = {
+      people,
+      ious: [{ ...iou, interest: { annualRate: 12, months: 12, firstPaymentDate: "2026-12-01", paidPayments: [{ number: 1, date: "2026-12-01" }] } }],
+    };
+    const inspected = await inspectBackup(await file(data, 3));
+    expect(inspected.ok && inspected.value.data).toEqual(data);
+    expect(inspected.ok && inspected.value.totals.owedToMe).toBe(977.34);
+  });
+
+  it("still import from before payments could be marked (version 2, no paidPayments)", async () => {
+    const data = { people, ious: [{ ...iou, interest: { annualRate: 0, months: 4, firstPaymentDate: "2026-12-01" } }] };
+    const inspected = await inspectBackup(await file(data, 2));
+    expect(inspected.ok).toBe(true);
+    expect(inspected.ok && inspected.value.data).toEqual(data);
+    expect(inspected.ok && inspected.value.oldFormat).toBe(false);
+  });
+
+  it("still import from before people were records (version 1)", async () => {
+    const inspected = await inspectBackup(await file({ ious: [{ ...iou, personId: undefined, person: "Sam" }] }, 1));
+    expect(inspected.ok && inspected.value.oldFormat).toBe(true);
+    expect(inspected.ok && inspected.value.data.people.map((p) => p.name)).toEqual(["Sam"]);
+  });
+
+  it("reject a plan outside the allowed ranges", async () => {
+    const data = { people, ious: [{ ...iou, interest: { annualRate: 250, months: 12, firstPaymentDate: "2026-12-01" } }] };
+    const inspected = await inspectBackup(await file(data, 3));
+    expect(inspected.ok).toBe(false);
+  });
+});

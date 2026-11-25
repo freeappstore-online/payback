@@ -1,13 +1,14 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { ConfirmDialog, EmptyState, PageHeader, useDocumentTitle } from "@freeappstore/sdk/ui";
+import { ConfirmDialog, EmptyState, PageHeader, ProgressBar, useDocumentTitle } from "@freeappstore/sdk/ui";
 import { balanceTone } from "../components/person";
 import { type IouDraft, IouForm, draftFromIou } from "../components/IouForm";
 import { ActionButton, Actions, IousPending, NavButton } from "../components/ui";
-import { formatDate, formatMoney, formatSigned, iouLabel, personOf, signedAmount, todayIso } from "../lib/balances";
+import { formatDate, formatMoney, formatSigned, iouLabel, personOf, signedAmount, signedOutstanding, todayIso } from "../lib/balances";
+import { buildSchedule, outstandingCents } from "../lib/repayments";
 import type { RouteDraft } from "../lib/useRouteDraft";
 import { pwa } from "../pwa";
 import { ROUTES, type Navigate } from "../routes";
-import { deleteIou, editIou, type IouFields, updateIou } from "../storage/ious";
+import { deleteIou, editIou, type IouFields, markPayment, updateIou } from "../storage/ious";
 import { useIouSaver, useIous } from "../storage/useIous";
 import type { Iou } from "../types/iou";
 
@@ -94,7 +95,14 @@ export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigat
         <h2 id="edit-heading" tabIndex={-1} className="mb-3 text-lg font-semibold text-ink-strong focus:outline-none">
           Edit this IOU
         </h2>
-        <IouForm draft={edit.draft} setDraft={edit.update} people={state.people} onSave={saveEdit} submitLabel="Save changes">
+        <IouForm
+          draft={edit.draft}
+          setDraft={edit.update}
+          people={state.people}
+          onSave={saveEdit}
+          submitLabel="Save changes"
+          paidPayments={iou.interest?.paidPayments?.length ?? 0}
+        >
           <ActionButton onClick={stopEditing}>Cancel</ActionButton>
         </IouForm>
       </>
@@ -102,14 +110,52 @@ export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigat
   }
 
   const signed = signedAmount(iou);
+  const plan = iou.interest;
+  const schedule = plan && buildSchedule(iou.amount, plan);
+  const paidOn = new Map((plan?.paidPayments ?? []).map((p) => [p.number, p.date]));
+  const remaining = signedOutstanding(iou);
+  const today = todayIso();
+
+  const togglePayment = (number: number, cents: number) => {
+    const wasPaid = paidOn.has(number);
+    const left = outstandingCents(iou) + (wasPaid ? cents : -cents);
+    const message = wasPaid
+      ? `Payment ${number} moved back to unpaid. ${formatMoney(left / 100)} left.`
+      : left === 0
+        ? `Payment ${number} paid. This IOU is fully paid.`
+        : `Payment ${number} paid (${formatMoney(cents / 100)}). ${formatMoney(left / 100)} left.`;
+    return save(() => markPayment(iou.id, number, !wasPaid, today), message);
+  };
 
   return (
     <>
       <PageHeader title={iouLabel(iou)} />
 
       <section aria-label="IOU details" className="rounded-lg border border-line bg-card p-5 shadow-sm">
-        <p className="text-sm font-semibold text-muted">{iou.direction === "owesMe" ? `${personName} owes you` : `You owe ${personName}`}</p>
-        <p className={`mt-1 text-4xl font-bold ${iou.paid ? "text-muted line-through" : balanceTone(signed)}`}>{formatSigned(signed)}</p>
+        <p className="text-sm font-semibold text-muted">
+          {schedule
+            ? iou.paid
+              ? "Fully repaid"
+              : iou.direction === "owesMe"
+                ? `${personName} still owes you`
+                : `You still owe ${personName}`
+            : iou.direction === "owesMe"
+              ? `${personName} owes you`
+              : `You owe ${personName}`}
+        </p>
+        {schedule ? (
+          <>
+            <p className={`mt-1 text-4xl font-bold ${iou.paid ? "text-muted" : balanceTone(remaining)}`}>{formatSigned(remaining)}</p>
+            <p className="mt-1 text-sm text-muted">
+              {paidOn.size} of {plan.months} payments made · {formatMoney(schedule.totalCents / 100)} to repay in all
+            </p>
+            <div className="mt-3">
+              <ProgressBar value={paidOn.size} max={plan.months} label={`${paidOn.size} of ${plan.months} payments made`} />
+            </div>
+          </>
+        ) : (
+          <p className={`mt-1 text-4xl font-bold ${iou.paid ? "text-muted line-through" : balanceTone(signed)}`}>{formatSigned(signed)}</p>
+        )}
         <dl className="mt-5 grid gap-4 sm:grid-cols-2">
           <Detail term="Person">
             <NavButton variant="link" href={personHref} onNavigate={navigate}>
@@ -121,15 +167,23 @@ export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigat
           <Detail term="Date">{formatDate(iou.date)}</Detail>
           <Detail term="Who owes whom">{iou.direction === "owesMe" ? "They owe me" : "I owe them"}</Detail>
           <Detail term="Status">{iou.paid ? `Paid${iou.paidDate ? ` on ${formatDate(iou.paidDate)}` : ""}` : "Open"}</Detail>
-          {iou.interest && <Detail term="Repayment plan">{describePlan(iou)}</Detail>}
+          {schedule && (
+            <>
+              <Detail term="Repayment plan">{describePlan(iou)}</Detail>
+              <Detail term="Total interest">{formatMoney(schedule.interestCents / 100)}</Detail>
+              <Detail term="Total to repay">{formatMoney(schedule.totalCents / 100)}</Detail>
+            </>
+          )}
         </dl>
       </section>
 
       <div className="mt-4 flex flex-wrap gap-2">
-        {/* One button whose label flips, so keyboard focus stays on it after the change. */}
-        <ActionButton variant={iou.paid ? "secondary" : "primary"} onClick={() => void togglePaid()}>
-          {iou.paid ? "Undo paid" : "Mark paid"}
-        </ActionButton>
+        {/* With a plan, paid status comes from the payments below. One button whose label flips keeps keyboard focus on it. */}
+        {!schedule && (
+          <ActionButton variant={iou.paid ? "secondary" : "primary"} onClick={() => void togglePaid()}>
+            {iou.paid ? "Undo paid" : "Mark paid"}
+          </ActionButton>
+        )}
         <ActionButton id="loan-edit" onClick={startEditing}>
           Edit
         </ActionButton>
@@ -137,6 +191,55 @@ export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigat
           Delete
         </ActionButton>
       </div>
+
+      {schedule && (
+        <section aria-labelledby="schedule-title" className="mt-8">
+          <h2 id="schedule-title" className="mb-3 text-lg font-semibold text-ink-strong">
+            Payment schedule
+          </h2>
+          <ol className="flex flex-col gap-2">
+            {schedule.payments.map((p) => {
+              const paidDate = paidOn.get(p.number);
+              const overdue = !paidDate && p.dueDate < today;
+              return (
+                <li
+                  key={p.number}
+                  className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border bg-card p-3 ${overdue ? "border-danger" : "border-line"}`}
+                >
+                  <div className="min-w-0">
+                    <p className="font-semibold text-ink">
+                      Payment {p.number} <span className="font-normal text-muted">of {schedule.payments.length}</span>
+                    </p>
+                    <p className="text-sm text-muted">
+                      Due {formatDate(p.dueDate)} ·{" "}
+                      {paidDate ? (
+                        <span className="font-semibold text-accent-deep">
+                          <span aria-hidden="true">✓ </span>Paid {formatDate(paidDate)}
+                        </span>
+                      ) : overdue ? (
+                        <span className="font-semibold text-danger">Overdue</span>
+                      ) : (
+                        "Not paid yet"
+                      )}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className={`font-bold ${paidDate ? "text-muted" : "text-ink-strong"}`}>{formatMoney(p.cents / 100)}</span>
+                    {/* Same button either way, so keyboard focus stays put when its label flips. */}
+                    <ActionButton
+                      variant={paidDate ? "secondary" : "primary"}
+                      onClick={() => void togglePayment(p.number, p.cents)}
+                      aria-label={paidDate ? `Undo payment ${p.number}` : `Mark payment ${p.number} paid, ${formatMoney(p.cents / 100)}`}
+                    >
+                      {paidDate ? "Undo" : "Mark paid"}
+                    </ActionButton>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      )}
 
       <Actions>
         <NavButton variant="link" href={personHref} onNavigate={navigate}>

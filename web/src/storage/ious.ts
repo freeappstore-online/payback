@@ -15,7 +15,8 @@ import {
   resolvePerson,
   updateProfile,
 } from "../lib/people";
-import type { Iou, LegacyIou, PayBackData, Person, PersonProfile } from "../types/iou";
+import { applyPlan, setPaymentPaid } from "../lib/repayments";
+import type { InterestPlan, Iou, LegacyIou, PayBackData, Person, PersonProfile } from "../types/iou";
 
 /** People and IOUs live together in one IndexedDB record, on this device only. */
 const NAMESPACE = "payback";
@@ -107,40 +108,62 @@ export function loadData(): Promise<StorageResult<PayBackData>> {
   return transact(readData);
 }
 
-/** What the IOU form produces: checked values, and who the IOU is with. */
+/** What the IOU form produces: checked values, who the IOU is with, and any repayment plan. */
 export interface IouFields extends Pick<Iou, "amount" | "note" | "date" | "direction"> {
   person: PersonChoice;
+  /** Undefined for a plain IOU (or to remove a plan when editing). */
+  interest?: Omit<InterestPlan, "paidPayments">;
 }
 
 /** Save a new IOU, adding its person if new. Undefined if the chosen person no longer exists. */
 export function addIou(fields: IouFields): Promise<StorageResult<{ iou: Iou; person: Person } | undefined>> {
   return update((data) => {
-    const { person: choice, ...rest } = fields;
+    const { person: choice, interest, ...rest } = fields;
     const resolved = resolvePerson(data.people, choice);
     if (!resolved) return { value: undefined };
-    const iou: Iou = { ...rest, id: newId(), personId: resolved.person.id, paid: false };
+    const iou: Iou = applyPlan({ ...rest, id: newId(), personId: resolved.person.id, paid: false }, interest);
     return { next: { people: resolved.people, ious: [...data.ious, iou] }, value: { iou, person: resolved.person } };
   });
 }
 
-/** Change an IOU's details, including who it's with. Undefined if the IOU or person is gone. */
+/**
+ * Change an IOU's details, including who it's with and its plan (see applyPlan
+ * for what happens to payments already paid). Undefined if the IOU or person is gone.
+ */
 export function editIou(id: string, fields: IouFields): Promise<StorageResult<Iou | undefined>> {
   return update((data) => {
     const current = data.ious.find((i) => i.id === id);
-    const { person: choice, ...rest } = fields;
+    const { person: choice, interest, ...rest } = fields;
     const resolved = current && resolvePerson(data.people, choice);
     if (!current || !resolved) return { value: undefined };
-    const edited: Iou = { ...current, ...rest, personId: resolved.person.id };
+    const edited: Iou = applyPlan({ ...current, ...rest, personId: resolved.person.id }, interest);
     return { next: { people: resolved.people, ious: data.ious.map((i) => (i.id === id ? edited : i)) }, value: edited };
   });
 }
 
-/** Change paid status (or other fields that don't involve the person). Undefined if the id isn't found. */
+/**
+ * Change paid status (or other fields that don't involve the person). Undefined if the id isn't found.
+ * For an IOU with a plan, use markPayment instead: its paid status follows its payments.
+ */
 export function updateIou(id: string, changes: Partial<Omit<Iou, "id" | "personId">>): Promise<StorageResult<Iou | undefined>> {
   return update((data) => {
     const current = data.ious.find((i) => i.id === id);
     if (!current) return { value: undefined };
     const changed: Iou = { ...current, ...changes, id };
+    return { next: { ...data, ious: data.ious.map((i) => (i.id === id ? changed : i)) }, value: changed };
+  });
+}
+
+/**
+ * Mark one monthly payment paid today, or undo it. The IOU becomes paid when
+ * every payment is, and open again when one is undone. Undefined if the IOU,
+ * its plan or that payment is gone.
+ */
+export function markPayment(id: string, number: number, paid: boolean, date: string): Promise<StorageResult<Iou | undefined>> {
+  return update((data) => {
+    const current = data.ious.find((i) => i.id === id);
+    if (!current?.interest || number > current.interest.months) return { value: undefined };
+    const changed = setPaymentPaid(current, number, paid, date);
     return { next: { ...data, ious: data.ious.map((i) => (i.id === id ? changed : i)) }, value: changed };
   });
 }

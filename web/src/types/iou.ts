@@ -1,7 +1,18 @@
 /** Which way the money flows, from the user's point of view. */
 export type IouDirection = "owesMe" | "iOwe";
 
-/** Optional repayment schedule with interest. */
+/** One monthly repayment the user has marked paid. */
+export interface PaidPayment {
+  /** Which payment, from 1 to the plan's `months`. */
+  number: number;
+  /** ISO date (YYYY-MM-DD) it was marked paid. */
+  date: string;
+}
+
+/**
+ * Optional monthly repayments with interest. The schedule itself is never
+ * saved: it is worked out from these values and the IOU's amount.
+ */
 export interface InterestPlan {
   /** Annual interest rate as a percentage, e.g. 5 for 5%. */
   annualRate: number;
@@ -9,6 +20,8 @@ export interface InterestPlan {
   months: number;
   /** ISO date (YYYY-MM-DD) of the first repayment. */
   firstPaymentDate: string;
+  /** Payments marked paid. Missing in data saved before payments could be marked. */
+  paidPayments?: PaidPayment[];
 }
 
 /** Someone the user lends to or borrows from. Stored on this device only. */
@@ -36,6 +49,7 @@ export interface Iou {
   /** ISO date (YYYY-MM-DD) the IOU was created. */
   date: string;
   direction: IouDirection;
+  /** With a plan, true exactly when every payment is paid. */
   paid: boolean;
   /** ISO date (YYYY-MM-DD) it was marked paid. Only set while `paid` is true. */
   paidDate?: string;

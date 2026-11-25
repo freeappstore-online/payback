@@ -1,3 +1,4 @@
+import { isValidPlan } from "./repayments";
 import type { InterestPlan, Iou, LegacyIou, PayBackData, Person, PersonProfile } from "../types/iou";
 
 /** A name tidied for display: trimmed, with runs of spaces collapsed. */
@@ -28,8 +29,13 @@ export function newId(): string {
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 const optionalString = (v: unknown) => v === undefined || typeof v === "string";
 
+const isPaidPayment = (v: unknown) => isObject(v) && typeof v.number === "number" && typeof v.date === "string";
+
+/** A plan in range. `paidPayments` may be missing (older saves and backups). */
 function isInterestPlan(v: unknown): v is InterestPlan {
-  return isObject(v) && typeof v.annualRate === "number" && typeof v.months === "number" && typeof v.firstPaymentDate === "string";
+  if (!isObject(v) || typeof v.annualRate !== "number" || typeof v.months !== "number" || typeof v.firstPaymentDate !== "string") return false;
+  if (v.paidPayments !== undefined && !(Array.isArray(v.paidPayments) && v.paidPayments.every(isPaidPayment))) return false;
+  return isValidPlan(v as unknown as InterestPlan);
 }
 
 /** The fields every IOU has, old or new. */

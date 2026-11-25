@@ -1,10 +1,14 @@
 import type { Iou, Person } from "../types/iou";
+import { outstandingCents, totalCents } from "./repayments";
 
-// Work in whole cents so sums like 0.1 + 0.2 don't drift.
-const toCents = (amount: number) => Math.round(amount * 100);
+const sign = (iou: Iou) => (iou.direction === "owesMe" ? 1 : -1);
 
-/** Positive when the IOU is money owed to the user, negative when the user owes it. Paid IOUs count as 0. */
-const signedCents = (iou: Iou) => (iou.paid ? 0 : iou.direction === "owesMe" ? 1 : -1) * toCents(iou.amount);
+/**
+ * What is still owed, in whole cents (so sums like 0.1 + 0.2 don't drift):
+ * positive when owed to the user, negative when the user owes it. Paid IOUs
+ * count as 0, and repayments already made are taken off.
+ */
+const signedCents = (iou: Iou) => sign(iou) * outstandingCents(iou);
 
 export interface Totals {
   owedToMe: number;
@@ -25,8 +29,11 @@ export function totals(ious: Iou[]): Totals {
   return { owedToMe: owedToMe / 100, iOwe: iOwe / 100, net: (owedToMe - iOwe) / 100 };
 }
 
-/** Signed amount from the user's side: + they owe you, − you owe them. Ignores paid status. */
-export const signedAmount = (iou: Iou) => (iou.direction === "owesMe" ? iou.amount : -iou.amount);
+/** Signed total from the user's side, including any interest: + they owe you, − you owe them. Ignores paid status. */
+export const signedAmount = (iou: Iou) => (sign(iou) * totalCents(iou)) / 100;
+
+/** Signed amount still owed: like signedAmount, less repayments made, and 0 once paid. */
+export const signedOutstanding = (iou: Iou) => signedCents(iou) / 100;
 
 /** The IOU's note, or a plain description when it has none. */
 export const iouLabel = (iou: Iou) => iou.note || (iou.direction === "owesMe" ? "Money they owe you" : "Money you owe them");

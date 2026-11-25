@@ -3,7 +3,6 @@ export const ROUTES = {
   home: "/",
   settings: "/settings",
   addIou: "/add",
-  interest: "/add/interest",
   person: (id: string) => `/person/${encodeURIComponent(id)}`,
   loan: (id: string) => `/loan/${encodeURIComponent(id)}`,
 } as const;
@@ -15,7 +14,6 @@ export type Route =
   | { page: "home" }
   | { page: "settings" }
   | { page: "addIou" }
-  | { page: "interest" }
   /** `id` is a person's id; older links used their name, which still resolves. */
   | { page: "person"; id: string }
   | { page: "loan"; id: string }
@@ -34,8 +32,8 @@ export function matchRoute(path: string): Route {
   const clean = path.replace(/\/+$/, "") || "/";
   if (clean === ROUTES.home) return { page: "home" };
   if (clean === ROUTES.settings) return { page: "settings" };
-  if (clean === ROUTES.addIou) return { page: "addIou" };
-  if (clean === ROUTES.interest) return { page: "interest" };
+  // "/add/interest" was a placeholder page; interest is now part of the Add form, so old links land there.
+  if (clean === ROUTES.addIou || clean === "/add/interest") return { page: "addIou" };
   const person = clean.match(/^\/person\/([^/]+)$/);
   if (person) return { page: "person", id: decodeSegment(person[1]) };
   const loan = clean.match(/^\/loan\/([^/]+)$/);

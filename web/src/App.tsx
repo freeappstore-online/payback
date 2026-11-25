@@ -7,7 +7,6 @@ import type { IouDraft } from "./components/IouForm";
 import type { ProfileDraft } from "./components/PersonForm";
 import { useRouteDraft } from "./lib/useRouteDraft";
 import { AddIouPage, applyPreset, emptyDraft } from "./pages/AddIouPage";
-import { InterestPage } from "./pages/InterestPage";
 import { PersonPage } from "./pages/PersonPage";
 import { LoanPage } from "./pages/LoanPage";
 import { SettingsPage } from "./pages/SettingsPage";
@@ -15,7 +14,7 @@ import { NotFoundPage } from "./pages/NotFoundPage";
 
 export const fas = initApp({ appId: "payback" });
 
-// Primary screens only. Add an IOU, Interest, Person and Loan are detail
+// Primary screens only. Add an IOU, Person and Loan are detail
 // routes reached from buttons inside the screens.
 const NAV: NavItem[] = [
   { label: "Home", href: ROUTES.home, title: "PayBack" },
@@ -26,7 +25,7 @@ const currentUrl = () => window.location.pathname + window.location.search;
 
 export default function App() {
   const [url, setUrl] = useState(currentUrl);
-  // App-owned so a half-filled Add form survives a visit to the Interest page.
+  // App-owned so a half-filled Add form survives a visit to Profile and back.
   // Link presets (?direction=, ?personId=) are applied here, before the form first renders.
   const [draft, setDraftState] = useState<IouDraft>(() => applyPreset(emptyDraft(), currentUrl()));
   const setDraft = useCallback((update: (d: IouDraft) => IouDraft) => setDraftState(update), []);
@@ -59,7 +58,6 @@ export default function App() {
       <div className="mx-auto w-full max-w-3xl p-4 lg:p-8">
         {route.page === "home" && <HomePage key={url} navigate={navigate} />}
         {route.page === "addIou" && <AddIouPage key={url} navigate={navigate} draft={draft} setDraft={setDraft} />}
-        {route.page === "interest" && <InterestPage navigate={navigate} />}
         {route.page === "person" && <PersonPage key={url} id={route.id} navigate={navigate} edit={profileEditFor(route.id)} />}
         {route.page === "loan" && <LoanPage key={route.id} id={route.id} navigate={navigate} edit={loanEditFor(route.id)} />}
         {route.page === "settings" && <SettingsPage />}
