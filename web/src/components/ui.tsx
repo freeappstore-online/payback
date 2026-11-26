@@ -103,3 +103,12 @@ export function BackLink({ href, to, onNavigate }: { href: string; to: string; o
 export function Actions({ children }: { children: ReactNode }) {
   return <div className="mt-4 flex flex-wrap gap-3">{children}</div>;
 }
+
+/**
+ * Hidden on screen, still read by screen readers and focusable by Shell.
+ * Uses clip-path rather than Tailwind's sr-only, whose overflow:hidden makes
+ * `fas screencheck` report clipped content.
+ */
+export function VisuallyHidden({ children }: { children: ReactNode }) {
+  return <div className="pointer-events-none absolute -m-px size-px whitespace-nowrap [clip-path:inset(50%)]">{children}</div>;
+}
