@@ -19,6 +19,6 @@
     "test": "pnpm --filter @payback/web test"
   },
   "dependencies": {
-    "@freeappstore/sdk": "^0.16.57"
+    "@freeappstore/sdk": "^0.20.0"
   }
 }
