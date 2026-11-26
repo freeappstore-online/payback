@@ -54,6 +54,11 @@ export interface Iou {
   /** ISO date (YYYY-MM-DD) it was marked paid. Only set while `paid` is true. */
   paidDate?: string;
   interest?: InterestPlan;
+  /**
+   * ISO date (YYYY-MM-DD) to be reminded on, for an IOU without a plan (a plan's
+   * payments are its reminders). Shown in Home's Upcoming card and calendar files.
+   */
+  remindOn?: string;
 }
 
 /** Everything PayBack saves. Every IOU's personId points at one of these people. */

@@ -13,12 +13,13 @@ export const MAX_BACKUP_BYTES = DEFAULT_BACKUP_MAX_BYTES;
  * Backup versions:
  * 1. `{ ious }`, each IOU naming its person as typed text.
  * 2. `{ people, ious }`, each IOU pointing at a person by id.
- * 3. As 2, and an IOU's interest plan can record which monthly payments are
- *    paid (current). A version 2 file is already valid version 3 data, because
- *    the paid payments are optional; older apps refuse version 3 files rather
- *    than silently dropping the payments.
+ * 3. As 2, and an IOU's interest plan can record which monthly payments are paid.
+ * 4. As 3, and a plain IOU can have a "Remind me on" date (current).
+ * Each older file is already valid current data, because the new fields are
+ * optional. Each bump makes older apps refuse newer files rather than silently
+ * dropping what they don't know about.
  */
-const CURRENT_VERSION = 3;
+const CURRENT_VERSION = 4;
 /** The first version where people are records. */
 const PEOPLE_VERSION = 2;
 
@@ -28,13 +29,13 @@ const isVersion1 = (value: unknown): value is { ious: unknown[] } => {
 };
 
 const schema: BackupSchema<PayBackData> = {
-  supportedVersions: [1, PEOPLE_VERSION, CURRENT_VERSION],
+  supportedVersions: [1, PEOPLE_VERSION, 3, CURRENT_VERSION],
   currentVersion: CURRENT_VERSION,
   validate: isPayBackData,
   migrate: ({ version, data }) => {
     // Old backups become people + IOUs the same way old saved data does.
     if (version === 1 && isVersion1(data) && isLegacyIouList(data.ious)) return fromLegacy(data.ious);
-    if (version === PEOPLE_VERSION && isPayBackData(data)) return data;
+    if ((version === PEOPLE_VERSION || version === 3) && isPayBackData(data)) return data;
     throw new Error("Old backup did not match the app schema.");
   },
   counts: (data) => ({ people: data.people.length, ious: data.ious.length }),

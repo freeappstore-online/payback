@@ -1,7 +1,8 @@
 import { EmptyState, ListRow, PageHeader, useToast } from "@freeappstore/sdk/ui";
 import { Initials, balanceTone } from "../components/person";
 import { ActionButton, IousPending, NavButton, VisuallyHidden } from "../components/ui";
-import { balancesByPerson, formatMoney, formatSigned, type PersonBalance, totals } from "../lib/balances";
+import { balancesByPerson, formatDate, formatMoney, formatSigned, type PersonBalance, todayIso, totals } from "../lib/balances";
+import { type DueItem, isOverdue, upcoming, UPCOMING_DAYS } from "../lib/reminders";
 import { ROUTES, type Navigate } from "../routes";
 import { useIous } from "../storage/useIous";
 
@@ -16,9 +17,10 @@ function PersonRows({ people, navigate }: { people: PersonBalance[]; navigate: N
   return (
     <ul className="flex flex-col gap-2">
       {people.map((p) => (
+        // flex-wrap lets the balance drop below the name on a narrow phone at large text, instead of scrolling sideways.
         <li
           key={p.id}
-          className="rounded-lg border border-line bg-card shadow-sm [&>button]:rounded-lg [&>button]:border-b-0 [&>button]:px-3 [&>button]:py-3"
+          className="rounded-lg border border-line bg-card shadow-sm [&>button]:flex-wrap [&>button]:rounded-lg [&>button]:border-b-0 [&>button]:px-3 [&>button]:py-3"
         >
           <ListRow
             icon={<Initials name={p.name} balance={p.balance} />}
@@ -30,6 +32,64 @@ function PersonRows({ people, navigate }: { people: PersonBalance[]; navigate: N
         </li>
       ))}
     </ul>
+  );
+}
+
+/** "Sam Lee pays you $88.85" or "Pay Sam Lee $50.00": what is due, from the user's side. */
+function dueTitle(item: DueItem) {
+  const money = formatMoney(item.cents / 100);
+  return item.direction === "owesMe" ? `${item.personName} pays you ${money}` : `Pay ${item.personName} ${money}`;
+}
+
+/**
+ * Payments and reminders that are overdue or due within the week, each linking
+ * to its Loan page. Not shown at all when nothing is due. Worked out on this
+ * device each time Home opens: no sign-in or push messages involved.
+ */
+function Upcoming({ items, today, navigate }: { items: DueItem[]; today: string; navigate: Navigate }) {
+  if (items.length === 0) return null;
+  const overdue = items.filter((i) => isOverdue(i.date, today)).length;
+  return (
+    <section aria-labelledby="upcoming-title" className="mb-4 rounded-lg border border-line bg-card p-4 shadow-sm sm:p-5">
+      <h2 id="upcoming-title" className="text-lg font-semibold text-ink-strong">
+        Upcoming
+      </h2>
+      <p className="text-sm text-muted">
+        {overdue > 0 && <span className="font-semibold text-danger">{overdue} overdue · </span>}
+        Due in the next {UPCOMING_DAYS} days
+      </p>
+      <ul className="mt-3 flex flex-col divide-y divide-line">
+        {items.map((item) => {
+          const late = isOverdue(item.date, today);
+          const href = ROUTES.loan(item.iouId);
+          const what = item.kind === "payment" ? `Payment ${item.number} of ${item.of}` : "Reminder";
+          return (
+            <li key={`${item.iouId}-${item.number ?? "reminder"}`}>
+              <a
+                href={href}
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  navigate(href);
+                }}
+                className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-sm py-3 text-ink hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                <span className="min-w-0">
+                  <span className="block font-semibold [overflow-wrap:anywhere]">{dueTitle(item)}</span>
+                  <span className="block text-sm text-muted [overflow-wrap:anywhere]">
+                    {what} · {item.label}
+                  </span>
+                </span>
+                {/* "Overdue" is written out, so it doesn't rely on the red alone. */}
+                <span className={`text-sm font-semibold ${late ? "text-danger" : "text-ink"}`}>
+                  {late ? `Overdue · ${formatDate(item.date)}` : item.date === today ? "Due today" : `Due ${formatDate(item.date)}`}
+                </span>
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
@@ -79,6 +139,8 @@ export function HomePage({ navigate }: { navigate: Navigate }) {
   // Biggest open balance first (balancesByPerson's order); people with nothing open go in a collapsed section.
   const open = people.filter((p) => p.openCount > 0);
   const settled = people.filter((p) => p.openCount === 0);
+  const today = todayIso();
+  const due = upcoming(ious, saved, today);
 
   // People are sorted by biggest open balance, so the first unsettled one is the most pressing.
   const settleUp = () => {
@@ -93,6 +155,8 @@ export function HomePage({ navigate }: { navigate: Navigate }) {
       <VisuallyHidden>
         <PageHeader title="PayBack" />
       </VisuallyHidden>
+
+      <Upcoming items={due} today={today} navigate={navigate} />
 
       <section aria-labelledby="net-label" className="rounded-lg border border-line bg-card p-5 shadow-sm">
         <h2 id="net-label" className="text-lg font-semibold text-muted">

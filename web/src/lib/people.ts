@@ -1,4 +1,4 @@
-import { isValidPlan } from "./repayments";
+import { isIsoDate, isValidPlan } from "./repayments";
 import type { InterestPlan, Iou, LegacyIou, PayBackData, Person, PersonProfile } from "../types/iou";
 
 /** A name tidied for display: trimmed, with runs of spaces collapsed. */
@@ -49,7 +49,9 @@ function hasIouFields(v: Record<string, unknown>) {
     (v.direction === "owesMe" || v.direction === "iOwe") &&
     typeof v.paid === "boolean" &&
     optionalString(v.paidDate) &&
-    (v.interest === undefined || isInterestPlan(v.interest))
+    (v.interest === undefined || isInterestPlan(v.interest)) &&
+    // A reminder is a real date, and only on an IOU without a plan.
+    (v.remindOn === undefined || (typeof v.remindOn === "string" && isIsoDate(v.remindOn) && v.interest === undefined))
   );
 }
 

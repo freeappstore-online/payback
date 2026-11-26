@@ -1,9 +1,11 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { ConfirmDialog, EmptyState, PageHeader, ProgressBar, useDocumentTitle } from "@freeappstore/sdk/ui";
+import { ConfirmDialog, EmptyState, PageHeader, ProgressBar, useDocumentTitle, useToast } from "@freeappstore/sdk/ui";
 import { balanceTone } from "../components/person";
 import { type IouDraft, IouForm, draftFromIou } from "../components/IouForm";
 import { ActionButton, Actions, IousPending, NavButton } from "../components/ui";
 import { formatDate, formatMoney, formatSigned, iouLabel, personOf, signedAmount, signedOutstanding, todayIso } from "../lib/balances";
+import { buildIcs, downloadFile, icsFilename } from "../lib/calendar";
+import { dueDates, isOverdue } from "../lib/reminders";
 import { buildSchedule, outstandingCents } from "../lib/repayments";
 import type { RouteDraft } from "../lib/useRouteDraft";
 import { pwa } from "../pwa";
@@ -17,6 +19,7 @@ const sameDraft = (a: IouDraft, b: IouDraft) => (Object.keys(a) as (keyof IouDra
 export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigate; edit: RouteDraft<IouDraft> }) {
   const { state, reload, retry } = useIous();
   const save = useIouSaver(reload);
+  const toast = useToast();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const iou = state.status === "ready" ? state.ious.find((i) => i.id === id) : undefined;
   useDocumentTitle(`${iou ? iouLabel(iou) : "IOU"} — PayBack`);
@@ -115,6 +118,19 @@ export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigat
   const paidOn = new Map((plan?.paidPayments ?? []).map((p) => [p.number, p.date]));
   const remaining = signedOutstanding(iou);
   const today = todayIso();
+  // Every date still due: unpaid payments, or a plain IOU's reminder. Empty once paid.
+  const due = dueDates(iou, personName);
+
+  const addToCalendar = () => {
+    try {
+      downloadFile(icsFilename(iouLabel(iou)), buildIcs(due));
+      toast.show(`Calendar file downloaded with ${due.length === 1 ? "1 date" : `${due.length} dates`}. Open it to add to your calendar.`, {
+        variant: "success",
+      });
+    } catch {
+      toast.show("Your browser didn't allow the download. Try again, or try another browser.", { variant: "error" });
+    }
+  };
 
   const togglePayment = (number: number, cents: number) => {
     const wasPaid = paidOn.has(number);
@@ -166,6 +182,12 @@ export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigat
           <Detail term="What it was for">{iou.note || <span className="text-muted">Nothing noted</span>}</Detail>
           <Detail term="Date">{formatDate(iou.date)}</Detail>
           <Detail term="Who owes whom">{iou.direction === "owesMe" ? "They owe me" : "I owe them"}</Detail>
+          {!plan && iou.remindOn && !iou.paid && (
+            <Detail term="Remind me on">
+              {formatDate(iou.remindOn)}
+              {isOverdue(iou.remindOn, today) && <span className="font-semibold text-danger"> · Overdue</span>}
+            </Detail>
+          )}
           <Detail term="Status">{iou.paid ? `Paid${iou.paidDate ? ` on ${formatDate(iou.paidDate)}` : ""}` : "Open"}</Detail>
           {schedule && (
             <>
@@ -187,10 +209,22 @@ export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigat
         <ActionButton id="loan-edit" onClick={startEditing}>
           Edit
         </ActionButton>
+        {due.length > 0 && (
+          <ActionButton onClick={addToCalendar} aria-describedby="calendar-hint">
+            Add to calendar
+          </ActionButton>
+        )}
         <ActionButton variant="danger" onClick={() => setConfirmingDelete(true)}>
           Delete
         </ActionButton>
       </div>
+
+      {due.length > 0 && (
+        <p id="calendar-hint" className="mt-2 text-sm text-muted">
+          Downloads a calendar file with {plan ? `each unpaid payment (${due.length})` : "your reminder"}. Apple Calendar opens it; for Google
+          Calendar, import it under Settings › Import &amp; export. Nothing is sent anywhere.
+        </p>
+      )}
 
       {schedule && (
         <section aria-labelledby="schedule-title" className="mt-8">

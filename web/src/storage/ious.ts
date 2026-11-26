@@ -15,6 +15,7 @@ import {
   resolvePerson,
   updateProfile,
 } from "../lib/people";
+import { withReminder } from "../lib/reminders";
 import { applyPlan, setPaymentPaid } from "../lib/repayments";
 import type { InterestPlan, Iou, LegacyIou, PayBackData, Person, PersonProfile } from "../types/iou";
 
@@ -109,7 +110,7 @@ export function loadData(): Promise<StorageResult<PayBackData>> {
 }
 
 /** What the IOU form produces: checked values, who the IOU is with, and any repayment plan. */
-export interface IouFields extends Pick<Iou, "amount" | "note" | "date" | "direction"> {
+export interface IouFields extends Pick<Iou, "amount" | "note" | "date" | "direction" | "remindOn"> {
   person: PersonChoice;
   /** Undefined for a plain IOU (or to remove a plan when editing). */
   interest?: Omit<InterestPlan, "paidPayments">;
@@ -118,10 +119,10 @@ export interface IouFields extends Pick<Iou, "amount" | "note" | "date" | "direc
 /** Save a new IOU, adding its person if new. Undefined if the chosen person no longer exists. */
 export function addIou(fields: IouFields): Promise<StorageResult<{ iou: Iou; person: Person } | undefined>> {
   return update((data) => {
-    const { person: choice, interest, ...rest } = fields;
+    const { person: choice, interest, remindOn, ...rest } = fields;
     const resolved = resolvePerson(data.people, choice);
     if (!resolved) return { value: undefined };
-    const iou: Iou = applyPlan({ ...rest, id: newId(), personId: resolved.person.id, paid: false }, interest);
+    const iou: Iou = withReminder(applyPlan({ ...rest, id: newId(), personId: resolved.person.id, paid: false }, interest), remindOn);
     return { next: { people: resolved.people, ious: [...data.ious, iou] }, value: { iou, person: resolved.person } };
   });
 }
@@ -133,10 +134,10 @@ export function addIou(fields: IouFields): Promise<StorageResult<{ iou: Iou; per
 export function editIou(id: string, fields: IouFields): Promise<StorageResult<Iou | undefined>> {
   return update((data) => {
     const current = data.ious.find((i) => i.id === id);
-    const { person: choice, interest, ...rest } = fields;
+    const { person: choice, interest, remindOn, ...rest } = fields;
     const resolved = current && resolvePerson(data.people, choice);
     if (!current || !resolved) return { value: undefined };
-    const edited: Iou = applyPlan({ ...current, ...rest, personId: resolved.person.id }, interest);
+    const edited: Iou = withReminder(applyPlan({ ...current, ...rest, personId: resolved.person.id }, interest), remindOn);
     return { next: { people: resolved.people, ious: data.ious.map((i) => (i.id === id ? edited : i)) }, value: edited };
   });
 }

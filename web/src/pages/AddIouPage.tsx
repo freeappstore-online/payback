@@ -13,6 +13,7 @@ export const emptyDraft = (): IouDraft => ({
   note: "",
   date: todayIso(),
   direction: "owesMe",
+  remindOn: "",
   ...noPlan,
 });
 

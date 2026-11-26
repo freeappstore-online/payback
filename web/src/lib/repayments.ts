@@ -53,6 +53,13 @@ export function addMonths(iso: string, count: number): string {
   return `${pad(year, 4)}-${pad(month + 1)}-${pad(Math.min(d, lastDay))}`;
 }
 
+/** The date `count` days after `iso` (before, if negative). */
+export function addDays(iso: string, count: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d + count));
+  return `${pad(date.getUTCFullYear(), 4)}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
+}
+
 /**
  * Every payment for `amount` under `plan`. Each payment is the formula's amount
  * rounded to the cent, and the last one takes up the rounding so the payments

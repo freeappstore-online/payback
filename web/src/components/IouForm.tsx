@@ -18,6 +18,8 @@ export interface IouDraft {
   note: string;
   date: string;
   direction: IouDirection;
+  /** ISO date for "Remind me on", or "" for none. Only used without a plan. */
+  remindOn: string;
   /** True when "Add interest & repayments" is ticked. */
   plan: boolean;
   /** Annual interest rate in %, as typed. */
@@ -39,6 +41,7 @@ export const draftFromIou = (iou: Iou): IouDraft => ({
   note: iou.note,
   date: iou.date,
   direction: iou.direction,
+  remindOn: iou.remindOn ?? "",
   ...(iou.interest
     ? { plan: true, rate: String(iou.interest.annualRate), months: String(iou.interest.months), firstPayment: iou.interest.firstPaymentDate }
     : noPlan),
@@ -46,8 +49,8 @@ export const draftFromIou = (iou: Iou): IouDraft => ({
 
 const parseAmount = (amount: string) => Number(amount.replace(",", "."));
 
-type Field = "person" | "newPerson" | "amount" | "date" | "rate" | "months" | "firstPayment";
-const FIELD_ORDER = ["person", "newPerson", "amount", "date", "rate", "months", "firstPayment"] as const;
+type Field = "person" | "newPerson" | "amount" | "date" | "remindOn" | "rate" | "months" | "firstPayment";
+const FIELD_ORDER = ["person", "newPerson", "amount", "date", "remindOn", "rate", "months", "firstPayment"] as const;
 type Errors = Partial<Record<Field, string>>;
 
 /** Typing a new name is shown when there's nobody to pick yet, or "Add a new person" is chosen. */
@@ -65,6 +68,7 @@ function validate(d: IouDraft, people: Person[]): Errors {
   else if (amount <= 0) errors.amount = "The amount must be more than 0.";
   if (!d.date) errors.date = "Pick a date.";
   else if (!isIsoDate(d.date)) errors.date = "Enter a real date, like 2026-11-25.";
+  if (!d.plan && d.remindOn && !isIsoDate(d.remindOn)) errors.remindOn = "Enter a real date, like 2026-12-01, or leave it blank.";
   if (d.plan) {
     const checked = checkPlan(d);
     Object.assign(errors, checked.errors);
@@ -116,6 +120,7 @@ export function IouForm({
     newPerson: useRef<HTMLInputElement>(null),
     amount: useRef<HTMLInputElement>(null),
     date: useRef<HTMLInputElement>(null),
+    remindOn: useRef<HTMLInputElement>(null),
     rate: useRef<HTMLInputElement>(null),
     months: useRef<HTMLInputElement>(null),
     firstPayment: useRef<HTMLInputElement>(null),
@@ -153,6 +158,8 @@ export function IouForm({
         date: draft.date,
         direction: draft.direction,
         interest: draft.plan ? checkPlan(draft).plan : undefined,
+        // A plan's payment dates are its reminders, so a typed reminder is dropped with one.
+        remindOn: !draft.plan && draft.remindOn ? draft.remindOn : undefined,
       });
     } finally {
       saving.current = false;
@@ -170,7 +177,7 @@ export function IouForm({
       // Suggest a month after the IOU's date, the usual first payment.
       firstPayment: on && !d.firstPayment && isIsoDate(d.date) ? addMonths(d.date, 1) : d.firstPayment,
     }));
-    if (!on) setErrors((e) => ({ ...e, rate: undefined, months: undefined, firstPayment: undefined }));
+    setErrors((e) => (on ? { ...e, remindOn: undefined } : { ...e, rate: undefined, months: undefined, firstPayment: undefined }));
   };
   const amounts = draft.plan ? preview(draft) : undefined;
 
@@ -305,6 +312,27 @@ export function IouForm({
         />
       </div>
 
+      {!draft.plan && (
+        <div>
+          <label htmlFor="remindOn" className="mb-1 block font-semibold text-ink">
+            Remind me on <span className="font-normal text-muted">(optional)</span>
+          </label>
+          <input
+            ref={refs.remindOn}
+            id="remindOn"
+            type="date"
+            value={draft.remindOn}
+            onChange={(e) => set("remindOn", e.target.value)}
+            className={inputClass}
+            {...described("remindOn", "remindOn-hint")}
+          />
+          <p id="remindOn-hint" className="mt-1 text-sm text-muted">
+            Shows under Upcoming on Home from a week before, and can be added to your calendar.
+          </p>
+          {errorText("remindOn")}
+        </div>
+      )}
+
       {/* A divider rather than a box, so the fields keep full width on a phone at large text sizes. */}
       <div className="border-t border-line pt-4">
         <label className="flex min-h-11 cursor-pointer items-center gap-3 font-semibold text-ink">
@@ -318,7 +346,7 @@ export function IouForm({
           Add interest &amp; repayments
         </label>
         <p id="plan-hint" className="text-sm text-muted">
-          Optional: spread this IOU over monthly payments, with or without interest.
+          Optional: spread this IOU over monthly payments, with or without interest. Each payment date then works as a reminder.
         </p>
 
         {draft.plan && (

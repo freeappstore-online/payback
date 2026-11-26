@@ -19,7 +19,7 @@ describe("backups with interest plans", () => {
       people,
       ious: [{ ...iou, interest: { annualRate: 12, months: 12, firstPaymentDate: "2026-12-01", paidPayments: [{ number: 1, date: "2026-12-01" }] } }],
     };
-    const inspected = await inspectBackup(await file(data, 3));
+    const inspected = await inspectBackup(await file(data, 4));
     expect(inspected.ok && inspected.value.data).toEqual(data);
     expect(inspected.ok && inspected.value.totals.owedToMe).toBe(977.34);
   });
@@ -36,6 +36,18 @@ describe("backups with interest plans", () => {
     const inspected = await inspectBackup(await file({ ious: [{ ...iou, personId: undefined, person: "Sam" }] }, 1));
     expect(inspected.ok && inspected.value.oldFormat).toBe(true);
     expect(inspected.ok && inspected.value.data.people.map((p) => p.name)).toEqual(["Sam"]);
+  });
+
+  it("keep a plain IOU's reminder date (version 4)", async () => {
+    const data: PayBackData = { people, ious: [{ ...iou, remindOn: "2026-12-03" }] };
+    const inspected = await inspectBackup(await file(data, 4));
+    expect(inspected.ok && inspected.value.data).toEqual(data);
+  });
+
+  it("still import version 3 files, from before reminders", async () => {
+    const data = { people, ious: [{ ...iou, interest: { annualRate: 12, months: 12, firstPaymentDate: "2026-12-01", paidPayments: [] } }] };
+    const inspected = await inspectBackup(await file(data, 3));
+    expect(inspected.ok && inspected.value.data).toEqual(data);
   });
 
   it("reject a plan outside the allowed ranges", async () => {
