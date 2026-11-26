@@ -1,6 +1,7 @@
 {
   "name": "PayBack",
   "short_name": "PayBack",
+  "description": "Keep track of money you lend and borrow, with repayments and reminders. Private to your device.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",

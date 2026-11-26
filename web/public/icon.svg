@@ -1,1 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="64" fill="#2563eb"/><path d="M160 160h192v48H208v48h120v48H208v48h-48z" fill="white"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>PayBack</title>
+  <!-- The accent green from index.css. Two arrows swapping: money going out and coming back. -->
+  <rect width="512" height="512" rx="112" fill="#15803d"/>
+  <g fill="none" stroke="#ffffff" stroke-width="44" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M136 196h228M308 136l64 60-64 60"/>
+    <path d="M376 316H148M204 256l-64 60 64 60"/>
+  </g>
+</svg>

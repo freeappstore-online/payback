@@ -1,6 +1,6 @@
 import { type ChangeEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import type { ImportMode } from "@freeappstore/sdk/backup";
-import { ConfirmDialog, Modal, PageHeader, useToast } from "@freeappstore/sdk/ui";
+import { ConfirmDialog, Modal, PageHeader, Spinner, useToast } from "@freeappstore/sdk/ui";
 import { ActionButton } from "../components/ui";
 import { formatDate, formatMoney, type PersonBalance, type Totals } from "../lib/balances";
 import { mergeData } from "../lib/people";
@@ -40,14 +40,18 @@ export function SettingsPage() {
 
   // One action at a time. Buttons stay enabled so keyboard focus isn't lost mid-action.
   const running = useRef(false);
-  const run = async (action: () => Promise<void>) => {
+  // What's in progress, shown so a slow export, import or clear doesn't look stuck.
+  const [busy, setBusy] = useState<string | null>(null);
+  const run = async (action: () => Promise<void>, label: string) => {
     if (running.current) return;
     running.current = true;
     setProblem(null);
+    setBusy(label);
     try {
       await action();
     } finally {
       running.current = false;
+      setBusy(null);
     }
   };
 
@@ -77,7 +81,7 @@ export function SettingsPage() {
         toast.show(`Backup of ${peopleCount(people.length)} and ${iouCount(ious.length)} ${method === "share" ? "shared" : "downloaded"}.`, {
           variant: "success",
         });
-    });
+    }, "Making your backup…");
 
   const onFileChosen = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -107,7 +111,7 @@ export function SettingsPage() {
         onDevice: { people: current.value.people.length, ious: current.value.ious.length },
         fresh: { people: counts.peopleAdded, ious: counts.added },
       });
-    });
+    }, "Checking the backup file…");
   };
 
   // Once an import has started, the dialog stays until it finishes.
@@ -128,7 +132,7 @@ export function SettingsPage() {
           : `Merged: ${peopleCount(peopleAdded)} and ${iouCount(added)} added, ${kept} already on this device.`,
         { variant: "success" },
       );
-    });
+    }, "Importing…");
 
   const clearData = () => {
     setConfirmingClear(false);
@@ -136,12 +140,22 @@ export function SettingsPage() {
       const result = await clearAllData();
       if (!result.ok) return setProblem(`Couldn't clear your data. ${storageProblem(result.reason)}`);
       toast.show("All PayBack data on this device was cleared.", { variant: "success" });
-    });
+    }, "Clearing your data…");
   };
 
   return (
     <>
       <PageHeader title="Settings" />
+
+      {/* Always in the page, so screen readers announce progress when it appears. */}
+      <div role="status" className="empty:hidden mb-4">
+        {busy && (
+          <p className="flex items-center gap-3 rounded-sm border border-line bg-card px-4 py-3 text-ink">
+            <Spinner size={18} />
+            {busy}
+          </p>
+        )}
+      </div>
 
       {problem && (
         <p role="alert" className="mb-4 rounded-sm border border-danger bg-danger-soft px-4 py-3 font-semibold text-danger">
