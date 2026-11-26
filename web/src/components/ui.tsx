@@ -76,16 +76,30 @@ export function IousPending({ state, onRetry }: { state: Exclude<IousState, { st
   );
 }
 
+/**
+ * "← Back" at the top of a detail page. The visible text stays short; the
+ * accessible name says where it goes. 44px tall so it's easy to tap.
+ */
+export function BackLink({ href, to, onNavigate }: { href: string; to: string; onNavigate: (href: string) => void }) {
+  return (
+    <div className="mb-2">
+      <a
+        href={href}
+        aria-label={`Back to ${to}`}
+        onClick={(e) => {
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+          e.preventDefault();
+          onNavigate(href);
+        }}
+        className="-ml-2 inline-flex min-h-11 items-center gap-1 rounded-sm px-2 font-semibold text-accent-deep underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      >
+        <span aria-hidden="true">←</span> Back
+      </a>
+    </div>
+  );
+}
+
 /** Row of navigation buttons under a page's content. */
 export function Actions({ children }: { children: ReactNode }) {
   return <div className="mt-4 flex flex-wrap gap-3">{children}</div>;
-}
-
-/**
- * Hidden on screen, still read by screen readers and focusable by Shell.
- * Uses clip-path rather than Tailwind's sr-only, whose overflow:hidden makes
- * `fas screencheck` report clipped content.
- */
-export function VisuallyHidden({ children }: { children: ReactNode }) {
-  return <div className="pointer-events-none absolute -m-px size-px whitespace-nowrap [clip-path:inset(50%)]">{children}</div>;
 }

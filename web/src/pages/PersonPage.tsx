@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ConfirmDialog, EmptyState, PageHeader, useDocumentTitle, useToast } from "@freeappstore/sdk/ui";
 import { Initials, balanceTone } from "../components/person";
 import { PersonForm, type ProfileDraft, type ProfileErrors, draftFromPerson } from "../components/PersonForm";
-import { ActionButton, IousPending, NavButton } from "../components/ui";
+import { ActionButton, BackLink, IousPending, NavButton } from "../components/ui";
 import { formatDate, formatMoney, formatSigned, iouLabel as label, signedAmount as signed, signedOutstanding, todayIso, totals } from "../lib/balances";
 import { lastPaidNumber, nextUnpaid, outstandingCents } from "../lib/repayments";
 import { findByName } from "../lib/people";
@@ -190,14 +190,17 @@ export function PersonPage({ id, navigate, edit }: { id: string; navigate: Navig
   const { net } = totals(ious);
   const addHref = `${ROUTES.addIou}?personId=${encodeURIComponent(person.id)}`;
   const header = (
-    <PageHeader
-      title={
-        <span className="flex min-w-0 items-center gap-3">
-          <Initials name={person.name} balance={net} size="lg" />
-          <span className="min-w-0 [overflow-wrap:anywhere]">{person.name}</span>
-        </span>
-      }
-    />
+    <>
+      <BackLink href={ROUTES.home} to="Home" onNavigate={navigate} />
+      <PageHeader
+        title={
+          <span className="flex min-w-0 items-center gap-3">
+            <Initials name={person.name} balance={net} size="lg" />
+            <span className="min-w-0 [overflow-wrap:anywhere]">{person.name}</span>
+          </span>
+        }
+      />
+    </>
   );
 
   if (edit.draft) {

@@ -1,6 +1,7 @@
-import { EmptyState, ListRow, PageHeader, useToast } from "@freeappstore/sdk/ui";
+import { ListRow, PageHeader, useToast } from "@freeappstore/sdk/ui";
 import { Initials, balanceTone } from "../components/person";
-import { ActionButton, IousPending, NavButton, VisuallyHidden } from "../components/ui";
+import { ActionButton, IousPending, NavButton } from "../components/ui";
+import { Welcome } from "../components/Welcome";
 import { balancesByPerson, formatDate, formatMoney, formatSigned, type PersonBalance, todayIso, totals } from "../lib/balances";
 import { type DueItem, isOverdue, upcoming, UPCOMING_DAYS } from "../lib/reminders";
 import { ROUTES, type Navigate } from "../routes";
@@ -93,6 +94,23 @@ function Upcoming({ items, today, navigate }: { items: DueItem[]; today: string;
   );
 }
 
+/**
+ * Home's heading: the PayBack icon beside the name. Shell's top bar only takes
+ * the name as text, so the icon appears here, on Home only.
+ */
+function HomeHeader() {
+  return (
+    <PageHeader
+      title={
+        <span className="flex items-center gap-3">
+          <img src="/icon.svg" alt="" width={40} height={40} className="size-10 shrink-0 rounded-[0.75rem] [@media(max-height:480px)]:size-8" />
+          PayBack
+        </span>
+      }
+    />
+  );
+}
+
 export function HomePage({ navigate }: { navigate: Navigate }) {
   // Read fresh on every visit to Home; totals are always derived, never stored.
   const { state, retry } = useIous();
@@ -101,9 +119,7 @@ export function HomePage({ navigate }: { navigate: Navigate }) {
   if (state.status !== "ready") {
     return (
       <>
-        <VisuallyHidden>
-          <PageHeader title="PayBack" />
-        </VisuallyHidden>
+        <HomeHeader />
         <IousPending state={state} onRetry={retry} />
       </>
     );
@@ -111,25 +127,12 @@ export function HomePage({ navigate }: { navigate: Navigate }) {
 
   const { ious, people: saved } = state;
 
+  // First use: the Welcome screen instead of empty balances.
   if (ious.length === 0 && saved.length === 0) {
     return (
       <>
-        {/* The top bar already shows the name; keep the h1 for screen readers and Shell's focus-on-navigate. */}
-      <VisuallyHidden>
-        <PageHeader title="PayBack" />
-      </VisuallyHidden>
-        {/* Pull EmptyState's fixed 3rem padding in on short landscape phones so Home fits without scrolling. */}
-        <div className="[@media(max-height:480px)]:-my-8">
-          <EmptyState
-            title="No IOUs yet"
-            message="Lent someone money or borrowed some? Add it here. It stays private on this device."
-            action={
-              <NavButton variant="primary" href={ROUTES.addIou} onNavigate={navigate}>
-                Add your first IOU
-              </NavButton>
-            }
-          />
-        </div>
+        <HomeHeader />
+        <Welcome navigate={navigate} />
       </>
     );
   }
@@ -151,10 +154,7 @@ export function HomePage({ navigate }: { navigate: Navigate }) {
 
   return (
     <>
-      {/* The top bar already shows the name; keep the h1 for screen readers and Shell's focus-on-navigate. */}
-      <VisuallyHidden>
-        <PageHeader title="PayBack" />
-      </VisuallyHidden>
+      <HomeHeader />
 
       <Upcoming items={due} today={today} navigate={navigate} />
 

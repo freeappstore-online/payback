@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ConfirmDialog, EmptyState, PageHeader, ProgressBar, useDocumentTitle, useToast } from "@freeappstore/sdk/ui";
 import { balanceTone } from "../components/person";
 import { type IouDraft, IouForm, draftFromIou } from "../components/IouForm";
-import { ActionButton, Actions, IousPending, NavButton } from "../components/ui";
+import { ActionButton, Actions, BackLink, IousPending, NavButton } from "../components/ui";
 import { formatDate, formatMoney, formatSigned, iouLabel, personOf, signedAmount, signedOutstanding, todayIso } from "../lib/balances";
 import { buildIcs, downloadFile, icsFilename } from "../lib/calendar";
 import { dueDates, isOverdue } from "../lib/reminders";
@@ -94,6 +94,7 @@ export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigat
   if (edit.draft) {
     return (
       <>
+        <BackLink href={personHref} to={personName} onNavigate={navigate} />
         <PageHeader title={iouLabel(iou)} />
         <h2 id="edit-heading" tabIndex={-1} className="mb-3 text-lg font-semibold text-ink-strong focus:outline-none">
           Edit this IOU
@@ -145,6 +146,7 @@ export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigat
 
   return (
     <>
+      <BackLink href={personHref} to={personName} onNavigate={navigate} />
       <PageHeader title={iouLabel(iou)} />
 
       <section aria-label="IOU details" className="rounded-lg border border-line bg-card p-5 shadow-sm">

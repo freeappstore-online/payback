@@ -55,7 +55,8 @@ export default function App() {
 
   return (
     <Shell app={fas} appName="PayBack" nav={NAV} onNavigate={navigate}>
-      <div className="mx-auto w-full max-w-3xl p-4 lg:p-8">
+      {/* Pages read best in a narrow column; the Welcome screen (data-wide) needs room for text and hero side by side. */}
+      <div className="mx-auto w-full max-w-3xl p-4 has-[[data-wide]]:max-w-6xl lg:p-8">
         {route.page === "home" && <HomePage key={url} navigate={navigate} />}
         {route.page === "addIou" && <AddIouPage key={url} navigate={navigate} draft={draft} setDraft={setDraft} />}
         {route.page === "person" && <PersonPage key={url} id={route.id} navigate={navigate} edit={profileEditFor(route.id)} />}

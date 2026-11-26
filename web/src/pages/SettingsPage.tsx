@@ -150,10 +150,11 @@ export function SettingsPage() {
       {/* Always in the page, so screen readers announce progress when it appears. */}
       <div role="status" className="empty:hidden mb-4">
         {busy && (
-          <p className="flex items-center gap-3 rounded-sm border border-line bg-card px-4 py-3 text-ink">
+          // A div, not a p: Spinner renders a div, which can't sit inside a paragraph.
+          <div className="flex items-center gap-3 rounded-sm border border-line bg-card px-4 py-3 text-ink">
             <Spinner size={18} />
             {busy}
-          </p>
+          </div>
         )}
       </div>
 
