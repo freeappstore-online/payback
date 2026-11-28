@@ -19,7 +19,7 @@ describe("backups with interest plans", () => {
       people,
       ious: [{ ...iou, interest: { annualRate: 12, months: 12, firstPaymentDate: "2026-12-01", paidPayments: [{ number: 1, date: "2026-12-01" }] } }],
     };
-    const inspected = await inspectBackup(await file(data, 4));
+    const inspected = await inspectBackup(await file(data, 5));
     expect(inspected.ok && inspected.value.data).toEqual(data);
     expect(inspected.ok && inspected.value.totals.owedToMe).toBe(977.34);
   });
@@ -48,6 +48,30 @@ describe("backups with interest plans", () => {
     const data = { people, ious: [{ ...iou, interest: { annualRate: 12, months: 12, firstPaymentDate: "2026-12-01", paidPayments: [] } }] };
     const inspected = await inspectBackup(await file(data, 3));
     expect(inspected.ok && inspected.value.data).toEqual(data);
+  });
+
+  it("keep repayment amounts, notes and reminder times (version 5)", async () => {
+    const data: PayBackData = {
+      people,
+      ious: [
+        { ...iou, repayAmount: 1200, details: "Half by Christmas,\nthe rest in January.", remindOn: "2026-12-03", remindAt: "18:30" },
+        { ...iou, id: "b", interest: { annualRate: 0, months: 2, firstPaymentDate: "2026-12-01" }, remindAt: "07:15" },
+      ],
+    };
+    const inspected = await inspectBackup(await file(data, 5));
+    expect(inspected.ok && inspected.value.data).toEqual(data);
+    expect(inspected.ok && inspected.value.totals.owedToMe).toBe(2200);
+  });
+
+  it("still import version 4 files, from before repayment amounts, notes and times", async () => {
+    const data = { people, ious: [{ ...iou, remindOn: "2026-12-03" }] };
+    const inspected = await inspectBackup(await file(data, 4));
+    expect(inspected.ok && inspected.value.data).toEqual(data);
+  });
+
+  it("reject a reminder time that isn't HH:MM", async () => {
+    const data = { people, ious: [{ ...iou, remindOn: "2026-12-03", remindAt: "6pm" }] };
+    expect((await inspectBackup(await file(data, 5))).ok).toBe(false);
   });
 
   it("reject a plan outside the allowed ranges", async () => {
