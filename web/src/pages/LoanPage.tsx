@@ -1,10 +1,11 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { ConfirmDialog, EmptyState, PageHeader, ProgressBar, useDocumentTitle, useToast } from "@freeappstore/sdk/ui";
+import { ConfirmDialog, EmptyState, PageHeader, ProgressBar, useDocumentTitle } from "@freeappstore/sdk/ui";
 import { balanceTone } from "../components/person";
 import { type IouDraft, IouForm, draftFromIou } from "../components/IouForm";
 import { ActionButton, Actions, BackLink, IousPending, NavButton } from "../components/ui";
 import { formatDate, formatMoney, formatSigned, formatTime, iouLabel, personOf, signedAmount, signedOutstanding, todayIso } from "../lib/balances";
-import { buildIcs, downloadFile, icsFilename } from "../lib/calendar";
+import { AddToCalendarButton, GoogleCalendarLink, IosCalendarHelp } from "../components/Calendar";
+import { icsFilename, nextDue } from "../lib/calendar";
 import { dueDates, isOverdue } from "../lib/reminders";
 import { buildSchedule, outstandingCents, totalCents } from "../lib/repayments";
 import type { RouteDraft } from "../lib/useRouteDraft";
@@ -19,7 +20,6 @@ const sameDraft = (a: IouDraft, b: IouDraft) => (Object.keys(a) as (keyof IouDra
 export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigate; edit: RouteDraft<IouDraft> }) {
   const { state, reload, retry } = useIous();
   const save = useIouSaver(reload);
-  const toast = useToast();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const iou = state.status === "ready" ? state.ious.find((i) => i.id === id) : undefined;
   useDocumentTitle(`${iou ? iouLabel(iou) : "IOU"} — PayBack`);
@@ -125,16 +125,8 @@ export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigat
   // Every date still due: unpaid payments, or a plain IOU's reminder. Empty once paid.
   const due = dueDates(iou, personName);
 
-  const addToCalendar = () => {
-    try {
-      downloadFile(icsFilename(iouLabel(iou)), buildIcs(due));
-      toast.show(`Calendar file downloaded with ${due.length === 1 ? "1 date" : `${due.length} dates`}. Open it to add to your calendar.`, {
-        variant: "success",
-      });
-    } catch {
-      toast.show("Your browser didn't allow the download. Try again, or try another browser.", { variant: "error" });
-    }
-  };
+  // Google Calendar takes one event per link: the next date due.
+  const next = nextDue(due, now);
 
   const togglePayment = (number: number, cents: number) => {
     const wasPaid = paidOn.has(number);
@@ -226,21 +218,23 @@ export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigat
         <ActionButton id="loan-edit" onClick={startEditing}>
           Edit
         </ActionButton>
-        {due.length > 0 && (
-          <ActionButton onClick={addToCalendar} aria-describedby="calendar-hint">
-            Add to calendar
-          </ActionButton>
-        )}
         <ActionButton variant="danger" onClick={() => setConfirmingDelete(true)}>
           Delete
         </ActionButton>
       </div>
 
-      {due.length > 0 && (
-        <p id="calendar-hint" className="mt-2 text-sm text-muted">
-          Downloads a calendar file with {plan ? `each unpaid payment (${due.length})` : "your reminder"}. Apple Calendar opens it; for Google
-          Calendar, import it under Settings › Import &amp; export. Nothing is sent anywhere.
-        </p>
+      {next && (
+        <div className="mt-4 flex flex-col gap-2">
+          <div className="flex flex-wrap gap-2">
+            <AddToCalendarButton items={due} filename={icsFilename(iouLabel(iou))} describedBy="calendar-hint" />
+            <GoogleCalendarLink item={next} />
+          </div>
+          <p id="calendar-hint" className="text-sm text-muted">
+            Adds {plan ? `each unpaid payment (${due.length})` : "your reminder"} as a 30-minute event at {formatTime(time)} with an alert.
+            Google Calendar adds the next date, {formatDate(next.date)}. Nothing is sent anywhere until you save it.
+            <IosCalendarHelp />
+          </p>
+        </div>
       )}
 
       {schedule && (

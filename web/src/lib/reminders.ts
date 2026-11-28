@@ -1,5 +1,5 @@
 import { DEFAULT_REMIND_AT, type Iou, type Person } from "../types/iou";
-import { formatDate, formatTime, iouLabel, personOf } from "./balances";
+import { formatTime, iouLabel, personOf } from "./balances";
 import { addDays, buildSchedule, totalCents } from "./repayments";
 
 /** How far ahead Home's Due soon card looks. */
@@ -74,14 +74,22 @@ export function upcoming(ious: Iou[], people: Person[], now: Date, days = UPCOMI
     );
 }
 
-/** "Overdue · Nov 20, 9:00 AM", "Today, 6:30 PM", "Tomorrow, 9:00 AM" or "Wed, Dec 3, 9:00 AM". */
+/** "Overdue · Nov 20, 9:00 AM", "Today, 6:30 PM", "Tomorrow, 9:00 AM" or "Wed, Dec 3, 9:00 AM" (with the year if it isn't this year). */
 export function dueLabel(date: string, time: string, now: Date): string {
   const today = localIso(now);
   const at = formatTime(time);
-  if (isOverdue(date, time, now)) return `Overdue · ${date === today ? "Today" : formatDate(date)}, ${at}`;
+  // The year only when it isn't this year: "Nov 27", "Dec 30, 2025".
+  const short = (d: string) =>
+    dueAt(d, time).toLocaleDateString("en-US", { month: "short", day: "numeric", ...(d.slice(0, 4) !== today.slice(0, 4) ? { year: "numeric" } : {}) });
+  if (isOverdue(date, time, now)) return `Overdue · ${date === today ? "Today" : short(date)}, ${at}`;
   if (date === today) return `Today, ${at}`;
   if (date === addDays(today, 1)) return `Tomorrow, ${at}`;
-  const day = dueAt(date, time).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  const day = dueAt(date, time).toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    ...(date.slice(0, 4) !== today.slice(0, 4) ? { year: "numeric" } : {}),
+  });
   return `${day}, ${at}`;
 }
 

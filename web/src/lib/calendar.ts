@@ -1,12 +1,15 @@
 import { formatMoney } from "./balances";
-import { addDays } from "./repayments";
-import type { DueItem } from "./reminders";
+import { type DueItem, dueAt } from "./reminders";
 
 /**
  * Calendar files (.ics, RFC 5545) for an IOU's due dates. Built entirely on the
  * device: nothing is sent anywhere and no sign-in is needed. Apple Calendar opens
- * the file directly; Google Calendar imports it (Settings › Import & export).
+ * the file directly; Google Calendar imports it (Settings › Import & export),
+ * or takes one event at a time through googleCalendarUrl.
  */
+
+/** How long each calendar event lasts. */
+export const EVENT_MINUTES = 30;
 
 const CRLF = "\r\n";
 
@@ -41,8 +44,6 @@ export function foldLine(line: string): string {
   return parts.join(`${CRLF} `);
 }
 
-const compactDate = (iso: string) => iso.replace(/-/g, "");
-
 /** "20261126T081500Z": a UTC timestamp for DTSTAMP. */
 export function utcStamp(date: Date): string {
   return date.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
@@ -58,9 +59,19 @@ export function eventTitle(item: DueItem): string {
   return item.direction === "owesMe" ? `${item.personName} pays you ${money}${which}` : `Pay ${item.personName} ${money}${which}`;
 }
 
+/** When an item's event starts and ends: its date at the IOU's reminder time, on this device's clock, for EVENT_MINUTES. */
+export function eventTimes(item: DueItem): { start: Date; end: Date } {
+  const start = dueAt(item.date, item.time);
+  return { start, end: new Date(start.getTime() + EVENT_MINUTES * 60_000) };
+}
+
+const eventDetails = (item: DueItem) => `${item.label}\nFrom PayBack. Mark it paid in the app when it's done.`;
+
 /**
- * A calendar with one all-day event per due date, each with an alert at 9am
- * that day (Apple Calendar shows it; Google Calendar ignores imported alerts).
+ * A calendar with one 30-minute event per due date, at the IOU's reminder time,
+ * each with an alert when it starts (Apple Calendar keeps it; Google Calendar
+ * ignores alerts in imported files). Times are written in UTC, worked out from
+ * this device's time zone, so they land at the right local time anywhere.
  * UIDs are stable, so importing the file again updates events instead of
  * duplicating them in calendars that support it.
  */
@@ -70,19 +81,20 @@ export function buildIcs(items: DueItem[], now: Date = new Date()): string {
   for (const item of items) {
     const title = eventTitle(item);
     const uidPart = item.kind === "payment" ? `payment-${item.number}` : "reminder";
+    const { start, end } = eventTimes(item);
     lines.push(
       "BEGIN:VEVENT",
       `UID:${item.iouId}-${uidPart}@payback.freeappstore.online`,
       `DTSTAMP:${stamp}`,
-      `DTSTART;VALUE=DATE:${compactDate(item.date)}`,
-      `DTEND;VALUE=DATE:${compactDate(addDays(item.date, 1))}`,
+      `DTSTART:${utcStamp(start)}`,
+      `DTEND:${utcStamp(end)}`,
       `SUMMARY:${escapeText(title)}`,
-      `DESCRIPTION:${escapeText(`${item.label}\nFrom PayBack. Mark it paid in the app when it's done.`)}`,
+      `DESCRIPTION:${escapeText(eventDetails(item))}`,
       "TRANSP:TRANSPARENT",
       "BEGIN:VALARM",
       "ACTION:DISPLAY",
       `DESCRIPTION:${escapeText(title)}`,
-      "TRIGGER;RELATED=START:PT9H",
+      "TRIGGER;RELATED=START:PT0M",
       "END:VALARM",
       "END:VEVENT",
     );
@@ -117,5 +129,91 @@ export function downloadFile(filename: string, text: string, type = "text/calend
   } finally {
     // Give the browser a moment to start the download before the URL goes away.
     setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  }
+}
+
+/**
+ * A Google Calendar "create event" link for one item, with the title, time
+ * and details filled in. Opens Google Calendar; nothing is sent until the user saves.
+ */
+export function googleCalendarUrl(item: DueItem): string {
+  const { start, end } = eventTimes(item);
+  const params = new URLSearchParams({
+    action: "TEMPLATE",
+    text: eventTitle(item),
+    dates: `${utcStamp(start)}/${utcStamp(end)}`,
+    details: eventDetails(item),
+  });
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
+
+/** The item a single-event link should use: the next one not yet overdue, or else the earliest. */
+export function nextDue(items: DueItem[], now: Date): DueItem | undefined {
+  const sorted = [...items].sort((a, b) => dueAt(a.date, a.time).getTime() - dueAt(b.date, b.time).getTime());
+  return sorted.find((i) => dueAt(i.date, i.time).getTime() >= now.getTime()) ?? sorted[0];
+}
+
+// ---- Handing the file to the device ---------------------------------------------
+
+/** iPhone, iPod or iPad, including iPads that report themselves as a Mac. */
+export function isIOS(nav: Navigator = navigator): boolean {
+  return /iPad|iPhone|iPod/.test(nav.userAgent) || (nav.platform === "MacIntel" && nav.maxTouchPoints > 1);
+}
+
+/** Running as an app added to the Home Screen, not in a browser tab. */
+function isStandalone(): boolean {
+  return (navigator as Navigator & { standalone?: boolean }).standalone === true || window.matchMedia?.("(display-mode: standalone)").matches === true;
+}
+
+export type CalendarHandoff = "opened" | "shared" | "downloaded" | "cancelled";
+
+/** iOS's own calendar sheet ("Add All") opens for a text/calendar page in the same tab. */
+function openAsDataUrl(ics: string): void {
+  window.location.assign(`data:text/calendar;charset=utf-8,${encodeURIComponent(ics)}`);
+}
+
+/** The share sheet, with the .ics as a file. Undefined when this browser can't share files. */
+async function shareFile(filename: string, ics: string): Promise<CalendarHandoff | undefined> {
+  const file = new File([ics], filename, { type: "text/calendar" });
+  if (!navigator.canShare?.({ files: [file] })) return undefined;
+  try {
+    await navigator.share({ files: [file], title: "PayBack dates" });
+    return "shared";
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") return "cancelled";
+    return undefined;
+  }
+}
+
+/**
+ * Get a calendar file into the user's calendar the best way this device allows.
+ * Must be called straight from a tap or click (sharing needs one).
+ * - Desktop and Android: a normal download.
+ * - iOS in Safari: open the file in the same tab, which shows iOS's "Add All"
+ *   calendar sheet (or saves it to Files › Downloads); the share sheet, then a
+ *   download, if Safari won't navigate.
+ * - iOS from the Home Screen: the share sheet first, since downloads and data
+ *   URLs often do nothing there; the data URL if sharing isn't available.
+ * Throws if every route fails.
+ */
+export async function addToCalendar(filename: string, ics: string): Promise<CalendarHandoff> {
+  if (!isIOS()) {
+    downloadFile(filename, ics);
+    return "downloaded";
+  }
+  if (isStandalone()) {
+    const shared = await shareFile(filename, ics);
+    if (shared) return shared;
+    openAsDataUrl(ics);
+    return "opened";
+  }
+  try {
+    openAsDataUrl(ics);
+    return "opened";
+  } catch {
+    const shared = await shareFile(filename, ics);
+    if (shared) return shared;
+    downloadFile(filename, ics);
+    return "downloaded";
   }
 }

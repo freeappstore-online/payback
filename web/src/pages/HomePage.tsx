@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { ListRow, PageHeader, useToast } from "@freeappstore/sdk/ui";
+import { AddToCalendarButton, IosCalendarHelp } from "../components/Calendar";
 import { Initials, balanceTone } from "../components/person";
 import { ActionButton, IousPending, NavButton, VisuallyHidden } from "../components/ui";
 import { Welcome } from "../components/Welcome";
@@ -42,30 +44,32 @@ function dueTitle(item: DueItem) {
   return item.direction === "owesMe" ? `${item.personName} pays you ${money}` : `Pay ${item.personName} ${money}`;
 }
 
+/** How many Due soon rows show before "See all". */
+const DUE_SOON_ROWS = 3;
+
 /**
- * Payments and reminders that are overdue or due within the week, each linking
- * to its Loan page. Not shown at all when nothing is due. Worked out on this
- * device each time Home opens: no sign-in or push messages involved.
+ * Payments and reminders that are overdue or due within the week, each a
+ * large link to its Loan page. Not shown at all when nothing is due. Worked out
+ * on this device each time Home opens: no sign-in or push messages involved.
  */
-function Upcoming({ items, now, navigate }: { items: DueItem[]; now: Date; navigate: Navigate }) {
+function DueSoon({ items, now, navigate }: { items: DueItem[]; now: Date; navigate: Navigate }) {
+  const [showAll, setShowAll] = useState(false);
   if (items.length === 0) return null;
-  const overdue = items.filter((i) => isOverdue(i.date, i.time, now)).length;
+  const shown = showAll ? items : items.slice(0, DUE_SOON_ROWS);
   return (
-    <section aria-labelledby="upcoming-title" className="mb-4 rounded-lg border border-line bg-card p-4 shadow-sm sm:p-5">
-      <h2 id="upcoming-title" className="text-lg font-semibold text-ink-strong">
-        Upcoming
+    <section aria-labelledby="due-soon-title" className="mb-4 rounded-lg border border-line bg-card p-4 shadow-sm sm:p-5">
+      <h2 id="due-soon-title" className="text-lg font-semibold text-ink-strong">
+        Due soon
       </h2>
-      <p className="text-sm text-muted">
-        {overdue > 0 && <span className="font-semibold text-danger">{overdue} overdue · </span>}
-        Due in the next {UPCOMING_DAYS} days
-      </p>
-      <ul className="mt-3 flex flex-col divide-y divide-line">
-        {items.map((item) => {
+      <p className="text-sm text-muted">Payments due in the next {UPCOMING_DAYS} days, and any that are overdue.</p>
+      <ul id="due-soon-list" className="mt-3 flex flex-col gap-2">
+        {shown.map((item) => {
           const late = isOverdue(item.date, item.time, now);
           const href = ROUTES.loan(item.iouId);
           const what = item.kind === "payment" ? `Payment ${item.number} of ${item.of}` : "Reminder";
           return (
             <li key={`${item.iouId}-${item.number ?? "reminder"}`}>
+              {/* The whole row is one link, so it's an easy target on a phone. */}
               <a
                 href={href}
                 onClick={(e) => {
@@ -73,21 +77,39 @@ function Upcoming({ items, now, navigate }: { items: DueItem[]; now: Date; navig
                   e.preventDefault();
                   navigate(href);
                 }}
-                className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-sm py-3 text-ink hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                className={`flex min-h-16 items-center gap-3 rounded-lg border bg-paper px-3 py-3 text-ink hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${late ? "border-danger" : "border-line"}`}
               >
-                <span className="min-w-0">
+                <span className="min-w-0 flex-1">
                   <span className="block font-semibold [overflow-wrap:anywhere]">{dueTitle(item)}</span>
                   <span className="block text-sm text-muted [overflow-wrap:anywhere]">
                     {what} · {item.label}
                   </span>
+                  {/* "Overdue" is written out, so it doesn't rely on the red alone. */}
+                  <span className={`block text-sm font-semibold ${late ? "text-danger" : "text-ink"}`}>{dueLabel(item.date, item.time, now)}</span>
                 </span>
-                {/* "Overdue" is written out, so it doesn't rely on the red alone. */}
-                <span className={`text-sm font-semibold ${late ? "text-danger" : "text-ink"}`}>{dueLabel(item.date, item.time, now)}</span>
+                <span aria-hidden="true" className="shrink-0 text-xl text-muted">
+                  →
+                </span>
               </a>
             </li>
           );
         })}
       </ul>
+      {items.length > DUE_SOON_ROWS && (
+        // One button whose label flips, so keyboard focus stays on it.
+        <ActionButton className="mt-3" aria-expanded={showAll} aria-controls="due-soon-list" onClick={() => setShowAll((v) => !v)}>
+          {showAll ? "Show fewer" : `See all (${items.length})`}
+        </ActionButton>
+      )}
+      <div className="mt-4 flex flex-col gap-2 border-t border-line pt-3">
+        <p id="due-soon-calendar" className="text-sm text-muted">
+          Want phone notifications? Add these dates to your calendar.
+          <IosCalendarHelp />
+        </p>
+        <div>
+          <AddToCalendarButton items={items} filename="payback-due-soon.ics" describedBy="due-soon-calendar" />
+        </div>
+      </div>
     </section>
   );
 }
@@ -146,7 +168,7 @@ export function HomePage({ navigate }: { navigate: Navigate }) {
     <>
       <HomeHeader />
 
-      <Upcoming items={due} now={now} navigate={navigate} />
+      <DueSoon items={due} now={now} navigate={navigate} />
 
       <section aria-labelledby="net-label" className="rounded-lg border border-line bg-card p-5 shadow-sm">
         <h2 id="net-label" className="text-lg font-semibold text-muted">

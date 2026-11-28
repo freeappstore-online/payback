@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Iou } from "../types/iou";
-import { buildIcs, escapeText, eventTitle, foldLine, icsFilename } from "./calendar";
+import { buildIcs, escapeText, eventTitle, foldLine, icsFilename, utcStamp } from "./calendar";
 import { isPayBackData } from "./people";
 import { dueDates, upcoming, withReminder } from "./reminders";
 import { addDays, setPaymentPaid } from "./repayments";
@@ -75,17 +75,18 @@ describe("reminders on IOUs", () => {
 describe("calendar files", () => {
   const now = new Date(Date.UTC(2026, 10, 26, 8, 15, 0));
 
-  it("have one all-day event per unpaid payment, with stable ids, CRLF lines and a 9am alert", () => {
+  it("have one 30-minute event per unpaid payment at the reminder time, with stable ids, CRLF lines and an alert at the start", () => {
     const ics = buildIcs(dueDates(setPaymentPaid(loan, 1, true, today), "Alex"), now);
     expect(ics.startsWith("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n")).toBe(true);
     expect(ics.endsWith("END:VCALENDAR\r\n")).toBe(true);
     expect(ics.match(/BEGIN:VEVENT/g)).toHaveLength(2);
     expect(ics).toContain("UID:loan-payment-2@payback.freeappstore.online");
-    expect(ics).toContain("DTSTART;VALUE=DATE:20261220\r\nDTEND;VALUE=DATE:20261221");
-    expect(ics).toContain("DTSTART;VALUE=DATE:20270120");
+    // 9:00 AM local (the default) on Dec 20, written in UTC; 30 minutes long.
+    expect(ics).toContain(`DTSTART:${utcStamp(new Date(2026, 11, 20, 9, 0))}\r\nDTEND:${utcStamp(new Date(2026, 11, 20, 9, 30))}`);
+    expect(ics).toContain(`DTSTART:${utcStamp(new Date(2027, 0, 20, 9, 0))}`);
+    expect(ics).not.toContain("VALUE=DATE");
     expect(ics).toContain("SUMMARY:Pay Alex $100.00 (payment 2 of 3)");
-    expect(ics).toContain("DTSTAMP:20261126T081500Z");
-    expect(ics).toContain("TRIGGER;RELATED=START:PT9H");
+    expect(ics).toContain("TRIGGER;RELATED=START:PT0M");
     expect(ics.split("\r\n").every((line) => !line.includes("\n"))).toBe(true);
   });
 
