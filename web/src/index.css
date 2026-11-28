@@ -155,6 +155,16 @@ html { overflow-wrap: anywhere; }
 body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 img, video, canvas { max-width: 100%; }
 
+/* Form fields never grow past their container. iOS Safari gives date and time
+   fields a native minimum width that can push them past the screen edge. */
+input, select, textarea { box-sizing: border-box; max-width: 100%; min-width: 0; }
+input:not([type="radio"], [type="checkbox"], [type="file"]), select, textarea { width: 100%; }
+@supports (-webkit-touch-callout: none) {
+  /* iOS only: drop the native date/time styling that sets that width, and keep the value left-aligned. */
+  input[type="date"], input[type="time"] { -webkit-appearance: none; appearance: none; text-align: left; }
+  input[type="date"]::-webkit-date-and-time-value, input[type="time"]::-webkit-date-and-time-value { text-align: left; }
+}
+
 }
 
 @layer components {

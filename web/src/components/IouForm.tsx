@@ -125,7 +125,7 @@ function preview(d: IouDraft) {
 }
 
 const inputClass =
-  "min-h-11 w-full rounded-sm border border-line-strong bg-paper px-3 py-2 text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-[invalid=true]:border-danger";
+  "min-h-11 w-full min-w-0 max-w-full rounded-sm border border-line-strong bg-paper px-3 py-2 text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-[invalid=true]:border-danger";
 
 /**
  * The IOU fields and their checks, shared by Add an IOU and the Loan page's Edit.
@@ -335,8 +335,8 @@ export function IouForm({
         </div>
       )}
 
-      {/* grid-cols-1 lets the column shrink below the date box's natural width at large text sizes. */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      {/* minmax(0, …) columns and min-w-0 let the fields shrink below a date box's natural width (iPhone, large text). */}
+      <div className="grid grid-cols-1 gap-4 *:min-w-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div>
           <label htmlFor="amount" className="mb-1 block font-semibold text-ink">
             Amount
@@ -473,7 +473,7 @@ export function IouForm({
 
         {draft.repay === "plan" && (
           <fieldset aria-label="Interest and repayments" className="mt-4 flex flex-col gap-4">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 *:min-w-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
               <div>
                 <label htmlFor="rate" className="mb-1 block font-semibold text-ink">
                   Annual interest rate (%)
@@ -571,8 +571,8 @@ export function IouForm({
 
       {draft.repay !== "plan" && (
         <div>
-          {/* grid-cols-1 lets the columns shrink below the date box's natural width at large text sizes. */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-[3fr_2fr]">
+          {/* minmax(0, …) columns and min-w-0 let the fields shrink below a date or time box's natural width (iPhone, large text). */}
+          <div className="grid grid-cols-1 gap-4 *:min-w-0 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <div>
               <label htmlFor="remindOn" className="mb-1 block font-semibold text-ink">
                 Remind me on <span className="font-normal text-muted">(optional)</span>

@@ -28,7 +28,7 @@ function validate(d: ProfileDraft): ProfileErrors {
 }
 
 const inputClass =
-  "min-h-11 w-full rounded-sm border border-line-strong bg-paper px-3 py-2 text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-[invalid=true]:border-danger";
+  "min-h-11 w-full min-w-0 max-w-full rounded-sm border border-line-strong bg-paper px-3 py-2 text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-[invalid=true]:border-danger";
 
 /**
  * Edit a person's name, nickname, phone, email and note. `onSave` runs only
