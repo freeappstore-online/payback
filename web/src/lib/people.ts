@@ -1,4 +1,5 @@
 import { isIsoDate, isValidPlan } from "./repayments";
+import { NOTE_MAX } from "../types/iou";
 import type { InterestPlan, Iou, LegacyIou, PayBackData, Person, PersonProfile } from "../types/iou";
 
 /** A name tidied for display: trimmed, with runs of spaces collapsed. */
@@ -51,7 +52,10 @@ function hasIouFields(v: Record<string, unknown>) {
     optionalString(v.paidDate) &&
     (v.interest === undefined || isInterestPlan(v.interest)) &&
     // A reminder is a real date, and only on an IOU without a plan.
-    (v.remindOn === undefined || (typeof v.remindOn === "string" && isIsoDate(v.remindOn) && v.interest === undefined))
+    (v.remindOn === undefined || (typeof v.remindOn === "string" && isIsoDate(v.remindOn) && v.interest === undefined)) &&
+    // A different repayment amount is more than 0, and only on an IOU without a plan.
+    (v.repayAmount === undefined || (typeof v.repayAmount === "number" && Number.isFinite(v.repayAmount) && v.repayAmount > 0 && v.interest === undefined)) &&
+    (v.details === undefined || (typeof v.details === "string" && v.details.length <= NOTE_MAX))
   );
 }
 

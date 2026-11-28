@@ -4,7 +4,7 @@ import { Initials, balanceTone } from "../components/person";
 import { PersonForm, type ProfileDraft, type ProfileErrors, draftFromPerson } from "../components/PersonForm";
 import { ActionButton, BackLink, IousPending, NavButton } from "../components/ui";
 import { formatDate, formatMoney, formatSigned, iouLabel as label, signedAmount as signed, signedOutstanding, todayIso, totals } from "../lib/balances";
-import { lastPaidNumber, nextUnpaid, outstandingCents } from "../lib/repayments";
+import { lastPaidNumber, nextUnpaid, outstandingCents, totalCents } from "../lib/repayments";
 import { findByName } from "../lib/people";
 import type { RouteDraft } from "../lib/useRouteDraft";
 import { pwa } from "../pwa";
@@ -77,7 +77,7 @@ export function PersonPage({ id, navigate, edit }: { id: string; navigate: Navig
   }
 
   const markPaid = async (iou: Iou) => {
-    if (await save(() => updateIou(iou.id, { paid: true, paidDate: todayIso() }), `Marked paid: ${label(iou)} (${formatMoney(iou.amount)})`)) {
+    if (await save(() => updateIou(iou.id, { paid: true, paidDate: todayIso() }), `Marked paid: ${label(iou)} (${formatMoney(totalCents(iou) / 100)})`)) {
       // The button just disappeared; keep keyboard focus nearby.
       openHeading.current?.focus();
     }

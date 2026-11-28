@@ -59,7 +59,17 @@ export interface Iou {
    * payments are its reminders). Shown in Home's Upcoming card and calendar files.
    */
   remindOn?: string;
+  /**
+   * What they'll actually pay back, when it differs from `amount` ("A different
+   * amount"). Only on an IOU without a plan. This, not `amount`, is what's owed.
+   */
+  repayAmount?: number;
+  /** A longer note about the IOU, up to NOTE_MAX characters. */
+  details?: string;
 }
+
+/** The longest a note (`details`) may be. */
+export const NOTE_MAX = 500;
 
 /** Everything PayBack saves. Every IOU's personId points at one of these people. */
 export interface PayBackData {

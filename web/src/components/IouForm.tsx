@@ -1,9 +1,9 @@
-import { type FormEvent, type ReactNode, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { formatMoney } from "../lib/balances";
 import { cleanName, findByName, personLabel, sortPeople } from "../lib/people";
 import { addMonths, checkPlan, isIsoDate, PLAN_LIMITS, planSummary } from "../lib/repayments";
 import type { IouFields } from "../storage/ious";
-import type { Iou, IouDirection, Person } from "../types/iou";
+import { type Iou, type IouDirection, NOTE_MAX, type Person } from "../types/iou";
 
 /** The person picker's "Add a new person" choice. */
 export const NEW_PERSON = "new";
@@ -20,8 +20,12 @@ export interface IouDraft {
   direction: IouDirection;
   /** ISO date for "Remind me on", or "" for none. Only used without a plan. */
   remindOn: string;
-  /** True when "Add interest & repayments" is ticked. */
-  plan: boolean;
+  /** The "How will they pay back?" choice. */
+  repay: RepayMode;
+  /** "They'll pay back", as typed. Only used with "A different amount". */
+  repayAmount: string;
+  /** The longer note, as typed. */
+  details: string;
   /** Annual interest rate in %, as typed. */
   rate: string;
   /** Number of monthly payments, as typed. */
@@ -30,8 +34,11 @@ export interface IouDraft {
   firstPayment: string;
 }
 
-/** Plan fields for an IOU without a plan (the box starts unticked). */
-export const noPlan = { plan: false, rate: "", months: "", firstPayment: "" } as const;
+/** How the money comes back: the same amount, a different amount, or monthly with interest. */
+export type RepayMode = "same" | "different" | "plan";
+
+/** Repayment fields for a new IOU: "Same amount", nothing else filled in. */
+export const sameAmount = { repay: "same", repayAmount: "", rate: "", months: "", firstPayment: "" } as const;
 
 /** A saved IOU as form values, for editing. */
 export const draftFromIou = (iou: Iou): IouDraft => ({
@@ -42,15 +49,19 @@ export const draftFromIou = (iou: Iou): IouDraft => ({
   date: iou.date,
   direction: iou.direction,
   remindOn: iou.remindOn ?? "",
+  details: iou.details ?? "",
+  // A plan opens as "Monthly with interest", a different repayment amount as "A different amount".
   ...(iou.interest
-    ? { plan: true, rate: String(iou.interest.annualRate), months: String(iou.interest.months), firstPayment: iou.interest.firstPaymentDate }
-    : noPlan),
+    ? { ...sameAmount, repay: "plan", rate: String(iou.interest.annualRate), months: String(iou.interest.months), firstPayment: iou.interest.firstPaymentDate }
+    : iou.repayAmount !== undefined
+      ? { ...sameAmount, repay: "different", repayAmount: iou.repayAmount.toFixed(2) }
+      : sameAmount),
 });
 
 const parseAmount = (amount: string) => Number(amount.replace(",", "."));
 
-type Field = "person" | "newPerson" | "amount" | "date" | "remindOn" | "rate" | "months" | "firstPayment";
-const FIELD_ORDER = ["person", "newPerson", "amount", "date", "remindOn", "rate", "months", "firstPayment"] as const;
+type Field = "person" | "newPerson" | "amount" | "date" | "details" | "repayAmount" | "remindOn" | "rate" | "months" | "firstPayment";
+const FIELD_ORDER = ["person", "newPerson", "amount", "date", "details", "repayAmount", "rate", "months", "firstPayment", "remindOn"] as const;
 type Errors = Partial<Record<Field, string>>;
 
 /** Typing a new name is shown when there's nobody to pick yet, or "Add a new person" is chosen. */
@@ -68,8 +79,14 @@ function validate(d: IouDraft, people: Person[]): Errors {
   else if (amount <= 0) errors.amount = "The amount must be more than 0.";
   if (!d.date) errors.date = "Pick a date.";
   else if (!isIsoDate(d.date)) errors.date = "Enter a real date, like 2026-11-25.";
-  if (!d.plan && d.remindOn && !isIsoDate(d.remindOn)) errors.remindOn = "Enter a real date, like 2026-12-01, or leave it blank.";
-  if (d.plan) {
+  if (d.details.length > NOTE_MAX) errors.details = `Keep the note to ${NOTE_MAX} characters or fewer.`;
+  if (d.repay === "different") {
+    const back = parseAmount(d.repayAmount);
+    if (!d.repayAmount.trim() || !Number.isFinite(back)) errors.repayAmount = "Enter what will be paid back, like 120.";
+    else if (back <= 0) errors.repayAmount = "What's paid back must be more than 0.";
+  }
+  if (d.repay !== "plan" && d.remindOn && !isIsoDate(d.remindOn)) errors.remindOn = "Enter a real date, like 2026-12-01, or leave it blank.";
+  if (d.repay === "plan") {
     const checked = checkPlan(d);
     Object.assign(errors, checked.errors);
     // Rounding can't make a payment out of less than a cent.
@@ -78,6 +95,21 @@ function validate(d: IouDraft, people: Person[]): Errors {
     }
   }
   return errors;
+}
+
+const money = (text: string) => {
+  const n = parseAmount(text);
+  return text.trim() && Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : undefined;
+};
+
+/** "+$20.00 extra", "−$10.00 less" or "Same as the amount", once both amounts are valid. */
+function difference(d: IouDraft): string | undefined {
+  const lent = money(d.amount);
+  const back = money(d.repayAmount);
+  if (lent === undefined || back === undefined) return undefined;
+  const cents = Math.round(back * 100) - Math.round(lent * 100);
+  if (cents === 0) return "Same as the amount";
+  return cents > 0 ? `+${formatMoney(cents / 100)} extra` : `\u2212${formatMoney(cents / 100)} less`;
 }
 
 /** The plan's amounts, or undefined while any value it needs is missing or invalid. */
@@ -120,6 +152,8 @@ export function IouForm({
     newPerson: useRef<HTMLInputElement>(null),
     amount: useRef<HTMLInputElement>(null),
     date: useRef<HTMLInputElement>(null),
+    details: useRef<HTMLTextAreaElement>(null),
+    repayAmount: useRef<HTMLInputElement>(null),
     remindOn: useRef<HTMLInputElement>(null),
     rate: useRef<HTMLInputElement>(null),
     months: useRef<HTMLInputElement>(null),
@@ -127,6 +161,13 @@ export function IouForm({
   };
   // Blocks a second Enter or click from saving twice.
   const saving = useRef(false);
+  // The note box stays closed until asked for, unless there's already a note.
+  const [noteOpen, setNoteOpen] = useState(draft.details !== "");
+  const focusNote = useRef(false);
+  useEffect(() => {
+    if (noteOpen && focusNote.current) refs.details.current?.focus();
+    focusNote.current = false;
+  });
 
   const isNew = addingNew(draft, people);
   // Someone already saved under the typed name: the IOU goes to them, not to a duplicate.
@@ -146,6 +187,7 @@ export function IouForm({
     setErrors(found);
     const firstInvalid = FIELD_ORDER.find((k) => found[k]);
     if (firstInvalid) {
+      if (firstInvalid === "details") setNoteOpen(true);
       refs[firstInvalid].current?.focus();
       return;
     }
@@ -157,9 +199,11 @@ export function IouForm({
         note: draft.note.trim(),
         date: draft.date,
         direction: draft.direction,
-        interest: draft.plan ? checkPlan(draft).plan : undefined,
+        interest: draft.repay === "plan" ? checkPlan(draft).plan : undefined,
         // A plan's payment dates are its reminders, so a typed reminder is dropped with one.
-        remindOn: !draft.plan && draft.remindOn ? draft.remindOn : undefined,
+        remindOn: draft.repay !== "plan" && draft.remindOn ? draft.remindOn : undefined,
+        repayAmount: draft.repay === "different" ? money(draft.repayAmount) : undefined,
+        details: draft.details.trim() || undefined,
       });
     } finally {
       saving.current = false;
@@ -170,16 +214,19 @@ export function IouForm({
     const ids = [errors[key] && `${key}-error`, extra].filter(Boolean).join(" ");
     return { ...(errors[key] ? { "aria-invalid": true as const } : {}), ...(ids ? { "aria-describedby": ids } : {}) };
   };
-  const togglePlan = (on: boolean) => {
+  const chooseRepay = (repay: RepayMode) => {
     setDraft((d) => ({
       ...d,
-      plan: on,
+      repay,
       // Suggest a month after the IOU's date, the usual first payment.
-      firstPayment: on && !d.firstPayment && isIsoDate(d.date) ? addMonths(d.date, 1) : d.firstPayment,
+      firstPayment: repay === "plan" && !d.firstPayment && isIsoDate(d.date) ? addMonths(d.date, 1) : d.firstPayment,
     }));
-    setErrors((e) => (on ? { ...e, remindOn: undefined } : { ...e, rate: undefined, months: undefined, firstPayment: undefined }));
+    // Errors for fields that are now hidden would only confuse.
+    setErrors((e) => ({ ...e, repayAmount: undefined, rate: undefined, months: undefined, firstPayment: undefined, remindOn: undefined }));
   };
-  const amounts = draft.plan ? preview(draft) : undefined;
+  const amounts = draft.repay === "plan" ? preview(draft) : undefined;
+  const diff = draft.repay === "different" ? difference(draft) : undefined;
+  const they = draft.direction === "owesMe" ? "they" : "you";
 
   const errorText = (key: Field) =>
     errors[key] && (
@@ -310,46 +357,95 @@ export function IouForm({
           onChange={(e) => set("note", e.target.value)}
           className={inputClass}
         />
+        {!noteOpen && (
+          <button
+            type="button"
+            onClick={() => {
+              focusNote.current = true;
+              setNoteOpen(true);
+            }}
+            className="mt-1 inline-flex min-h-11 cursor-pointer items-center rounded-sm font-semibold text-accent-deep underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            + Add a note
+          </button>
+        )}
       </div>
 
-      {!draft.plan && (
+      {noteOpen && (
         <div>
-          <label htmlFor="remindOn" className="mb-1 block font-semibold text-ink">
-            Remind me on <span className="font-normal text-muted">(optional)</span>
+          <label htmlFor="details" className="mb-1 block font-semibold text-ink">
+            Note <span className="font-normal text-muted">(optional)</span>
           </label>
-          <input
-            ref={refs.remindOn}
-            id="remindOn"
-            type="date"
-            value={draft.remindOn}
-            onChange={(e) => set("remindOn", e.target.value)}
-            className={inputClass}
-            {...described("remindOn", "remindOn-hint")}
+          <textarea
+            ref={refs.details}
+            id="details"
+            rows={4}
+            maxLength={NOTE_MAX}
+            value={draft.details}
+            onChange={(e) => set("details", e.target.value)}
+            className={`${inputClass} resize-y`}
+            {...described("details", "details-count")}
           />
-          <p id="remindOn-hint" className="mt-1 text-sm text-muted">
-            Shows under Upcoming on Home from a week before, and can be added to your calendar.
+          <p id="details-count" className="mt-1 text-right text-sm text-muted">
+            {draft.details.length}/{NOTE_MAX}
           </p>
-          {errorText("remindOn")}
+          {errorText("details")}
         </div>
       )}
 
       {/* A divider rather than a box, so the fields keep full width on a phone at large text sizes. */}
-      <div className="border-t border-line pt-4">
-        <label className="flex min-h-11 cursor-pointer items-center gap-3 font-semibold text-ink">
-          <input
-            type="checkbox"
-            checked={draft.plan}
-            onChange={(e) => togglePlan(e.target.checked)}
-            aria-describedby="plan-hint"
-            className="size-5 shrink-0 accent-accent"
-          />
-          Add interest &amp; repayments
-        </label>
-        <p id="plan-hint" className="text-sm text-muted">
-          Optional: spread this IOU over monthly payments, with or without interest. Each payment date then works as a reminder.
-        </p>
+      <fieldset className="border-t border-line pt-4">
+        <legend className="float-left mb-2 w-full font-semibold text-ink">How will {they} pay back?</legend>
+        <div className="clear-left flex flex-wrap gap-2">
+          {(
+            [
+              ["same", "Same amount"],
+              ["different", "A different amount"],
+              ["plan", "Monthly with interest"],
+            ] as const
+          ).map(([value, label]) => (
+            <label
+              key={value}
+              className="flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-line-strong bg-paper px-4 py-2 text-ink has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:checked]:font-semibold has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent"
+            >
+              <input
+                type="radio"
+                name="repay"
+                value={value}
+                checked={draft.repay === value}
+                onChange={() => chooseRepay(value)}
+                className="size-4 shrink-0 accent-accent"
+              />
+              {label}
+            </label>
+          ))}
+        </div>
 
-        {draft.plan && (
+        {draft.repay === "different" && (
+          <div className="mt-4">
+            <label htmlFor="repayAmount" className="mb-1 block font-semibold text-ink">
+              {they === "they" ? "They'll" : "You'll"} pay back
+            </label>
+            <input
+              ref={refs.repayAmount}
+              id="repayAmount"
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="0.00"
+              value={draft.repayAmount}
+              onChange={(e) => set("repayAmount", e.target.value)}
+              className={inputClass}
+              {...described("repayAmount", "repay-diff")}
+            />
+            {/* Announced politely as the amounts change. */}
+            <p id="repay-diff" aria-live="polite" className="mt-1 text-sm font-semibold text-accent-deep">
+              {diff}
+            </p>
+            {errorText("repayAmount")}
+          </div>
+        )}
+
+        {draft.repay === "plan" && (
           <fieldset aria-label="Interest and repayments" className="mt-4 flex flex-col gap-4">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
@@ -412,8 +508,8 @@ export function IouForm({
             {paidPayments > 0 && (
               <p role="note" className="rounded-sm border border-warning bg-warning-soft p-3 text-sm text-ink">
                 {paidPayments === 1 ? "1 payment is" : `${paidPayments} payments are`} already marked paid. Changing the plan
-                works out every payment again; paid payments stay paid unless you shorten the plan below them. Unticking the box
-                removes the plan and its payment record.
+                works out every payment again; paid payments stay paid unless you shorten the plan below them. Choosing another way to
+                pay back removes the plan and its payment record.
               </p>
             )}
 
@@ -441,7 +537,28 @@ export function IouForm({
             </section>
           </fieldset>
         )}
-      </div>
+      </fieldset>
+
+      {draft.repay !== "plan" && (
+        <div>
+          <label htmlFor="remindOn" className="mb-1 block font-semibold text-ink">
+            Remind me on <span className="font-normal text-muted">(optional)</span>
+          </label>
+          <input
+            ref={refs.remindOn}
+            id="remindOn"
+            type="date"
+            value={draft.remindOn}
+            onChange={(e) => set("remindOn", e.target.value)}
+            className={inputClass}
+            {...described("remindOn", "remindOn-hint")}
+          />
+          <p id="remindOn-hint" className="mt-1 text-sm text-muted">
+            Shows under Due soon on Home from a week before, and can be added to your calendar.
+          </p>
+          {errorText("remindOn")}
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-3">
         <button

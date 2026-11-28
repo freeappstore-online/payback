@@ -1,6 +1,6 @@
 import type { Iou, Person } from "../types/iou";
 import { iouLabel, personOf } from "./balances";
-import { addDays, buildSchedule } from "./repayments";
+import { addDays, buildSchedule, totalCents } from "./repayments";
 
 /** How far ahead Home's Upcoming card looks. */
 export const UPCOMING_DAYS = 7;
@@ -12,7 +12,7 @@ export interface DueItem {
   kind: "payment" | "reminder";
   /** ISO date (YYYY-MM-DD). */
   date: string;
-  /** The payment's amount, or a plain IOU's whole amount. */
+  /** The payment's amount, or all a plain IOU owes (its repayment amount if different). */
   cents: number;
   /** Payment number (plans only). */
   number?: number;
@@ -39,7 +39,7 @@ export function dueDates(iou: Iou, personName: string): DueItem[] {
       .map((p) => ({ ...base, kind: "payment" as const, date: p.dueDate, cents: p.cents, number: p.number, of: payments.length }));
   }
   if (!iou.remindOn) return [];
-  return [{ ...base, kind: "reminder", date: iou.remindOn, cents: Math.round(iou.amount * 100) }];
+  return [{ ...base, kind: "reminder", date: iou.remindOn, cents: totalCents(iou) }];
 }
 
 /**

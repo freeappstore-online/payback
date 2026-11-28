@@ -6,7 +6,7 @@ import { ActionButton, Actions, BackLink, IousPending, NavButton } from "../comp
 import { formatDate, formatMoney, formatSigned, iouLabel, personOf, signedAmount, signedOutstanding, todayIso } from "../lib/balances";
 import { buildIcs, downloadFile, icsFilename } from "../lib/calendar";
 import { dueDates, isOverdue } from "../lib/reminders";
-import { buildSchedule, outstandingCents } from "../lib/repayments";
+import { buildSchedule, outstandingCents, totalCents } from "../lib/repayments";
 import type { RouteDraft } from "../lib/useRouteDraft";
 import { pwa } from "../pwa";
 import { ROUTES, type Navigate } from "../routes";
@@ -83,7 +83,7 @@ export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigat
   const togglePaid = () =>
     save(
       () => updateIou(iou.id, iou.paid ? { paid: false, paidDate: undefined } : { paid: true, paidDate: todayIso() }),
-      iou.paid ? "Moved back to open." : `Marked paid: ${formatMoney(iou.amount)}.`,
+      iou.paid ? "Moved back to open." : `Marked paid: ${formatMoney(totalCents(iou) / 100)}.`,
     );
 
   const confirmDelete = () => {
@@ -172,7 +172,14 @@ export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigat
             </div>
           </>
         ) : (
-          <p className={`mt-1 text-4xl font-bold ${iou.paid ? "text-muted line-through" : balanceTone(signed)}`}>{formatSigned(signed)}</p>
+          <>
+            <p className={`mt-1 text-4xl font-bold ${iou.paid ? "text-muted line-through" : balanceTone(signed)}`}>{formatSigned(signed)}</p>
+            {iou.repayAmount !== undefined && (
+              <p className="mt-1 text-sm text-muted">
+                {iou.direction === "owesMe" ? "Lent" : "Borrowed"} {formatMoney(iou.amount)} · Paying back {formatMoney(iou.repayAmount)}
+              </p>
+            )}
+          </>
         )}
         <dl className="mt-5 grid gap-4 sm:grid-cols-2">
           <Detail term="Person">
@@ -188,6 +195,11 @@ export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigat
             <Detail term="Remind me on">
               {formatDate(iou.remindOn)}
               {isOverdue(iou.remindOn, today) && <span className="font-semibold text-danger"> · Overdue</span>}
+            </Detail>
+          )}
+          {iou.details && (
+            <Detail term="Note" wide>
+              <span className="whitespace-pre-line">{iou.details}</span>
             </Detail>
           )}
           <Detail term="Status">{iou.paid ? `Paid${iou.paidDate ? ` on ${formatDate(iou.paidDate)}` : ""}` : "Open"}</Detail>
@@ -296,9 +308,9 @@ export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigat
   );
 }
 
-function Detail({ term, children }: { term: string; children: ReactNode }) {
+function Detail({ term, wide = false, children }: { term: string; wide?: boolean; children: ReactNode }) {
   return (
-    <div className="min-w-0">
+    <div className={`min-w-0 ${wide ? "sm:col-span-2" : ""}`}>
       <dt className="text-sm font-semibold text-muted">{term}</dt>
       <dd className="text-ink [overflow-wrap:anywhere]">{children}</dd>
     </div>

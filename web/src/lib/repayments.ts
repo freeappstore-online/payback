@@ -133,13 +133,14 @@ export function isValidPlan(plan: InterestPlan): boolean {
 
 // ---- An IOU's repayments (pure: they return a new IOU) --------------------------
 
-/** The amount plus any interest, in cents. */
-export const totalCents = (iou: Iou) => (iou.interest ? buildSchedule(iou.amount, iou.interest).totalCents : Math.round(iou.amount * 100));
+/** What is owed in all, in cents: a plan's total, a different repayment amount, or the amount itself. */
+export const totalCents = (iou: Iou) =>
+  iou.interest ? buildSchedule(iou.amount, iou.interest).totalCents : Math.round((iou.repayAmount ?? iou.amount) * 100);
 
 /** What is still owed, in cents: 0 once paid; otherwise the total less the payments made. */
 export function outstandingCents(iou: Iou): number {
   if (iou.paid) return 0;
-  if (!iou.interest) return Math.round(iou.amount * 100);
+  if (!iou.interest) return totalCents(iou);
   const paid = new Set((iou.interest.paidPayments ?? []).map((p) => p.number));
   return buildSchedule(iou.amount, iou.interest)
     .payments.filter((p) => !paid.has(p.number))
@@ -200,4 +201,19 @@ export function applyPlan(iou: Iou, plan: Omit<InterestPlan, "paidPayments"> | u
     paidPayments = [];
   }
   return withPaidStatus({ ...iou, interest: { ...plan, paidPayments } });
+}
+
+/**
+ * Set or clear a different repayment amount. Dropped when the IOU has a plan
+ * (the plan decides what's paid back) or when it equals the amount.
+ */
+export function withRepayAmount(iou: Iou, repayAmount: number | undefined): Iou {
+  const { repayAmount: _old, ...rest } = iou;
+  return repayAmount !== undefined && !iou.interest && Math.round(repayAmount * 100) !== Math.round(iou.amount * 100) ? { ...rest, repayAmount } : rest;
+}
+
+/** Set or clear the note. A blank note removes the field. */
+export function withDetails(iou: Iou, details: string | undefined): Iou {
+  const { details: _old, ...rest } = iou;
+  return details?.trim() ? { ...rest, details: details.trim() } : rest;
 }

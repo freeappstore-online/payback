@@ -1,5 +1,5 @@
 import { PageHeader, useDocumentTitle, useToast } from "@freeappstore/sdk/ui";
-import { type IouDraft, IouForm, noPlan } from "../components/IouForm";
+import { type IouDraft, IouForm, sameAmount } from "../components/IouForm";
 import { IousPending, NavButton } from "../components/ui";
 import { formatMoney, todayIso } from "../lib/balances";
 import { ROUTES, type Navigate } from "../routes";
@@ -14,7 +14,8 @@ export const emptyDraft = (): IouDraft => ({
   date: todayIso(),
   direction: "owesMe",
   remindOn: "",
-  ...noPlan,
+  details: "",
+  ...sameAmount,
 });
 
 /**
@@ -59,7 +60,8 @@ export function AddIouPage({
       return;
     }
     const { person } = saved.value;
-    const { amount } = fields;
+    // What's owed: a different repayment amount if one was given.
+    const amount = fields.repayAmount ?? fields.amount;
     const plan = fields.interest ? ` over ${fields.interest.months} ${fields.interest.months === 1 ? "month" : "months"}` : "";
     toast.show(
       fields.direction === "owesMe"
