@@ -1,9 +1,9 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { formatMoney } from "../lib/balances";
 import { cleanName, findByName, personLabel, sortPeople } from "../lib/people";
-import { addMonths, checkPlan, isIsoDate, PLAN_LIMITS, planSummary } from "../lib/repayments";
+import { addMonths, checkPlan, isIsoDate, isTime, PLAN_LIMITS, planSummary } from "../lib/repayments";
 import type { IouFields } from "../storage/ious";
-import { type Iou, type IouDirection, NOTE_MAX, type Person } from "../types/iou";
+import { DEFAULT_REMIND_AT, type Iou, type IouDirection, NOTE_MAX, type Person } from "../types/iou";
 
 /** The person picker's "Add a new person" choice. */
 export const NEW_PERSON = "new";
@@ -20,6 +20,8 @@ export interface IouDraft {
   direction: IouDirection;
   /** ISO date for "Remind me on", or "" for none. Only used without a plan. */
   remindOn: string;
+  /** Local "HH:MM" for the reminder or every payment date; "" means 9:00 AM. */
+  remindAt: string;
   /** The "How will they pay back?" choice. */
   repay: RepayMode;
   /** "They'll pay back", as typed. Only used with "A different amount". */
@@ -49,6 +51,7 @@ export const draftFromIou = (iou: Iou): IouDraft => ({
   date: iou.date,
   direction: iou.direction,
   remindOn: iou.remindOn ?? "",
+  remindAt: iou.remindAt ?? DEFAULT_REMIND_AT,
   details: iou.details ?? "",
   // A plan opens as "Monthly with interest", a different repayment amount as "A different amount".
   ...(iou.interest
@@ -60,8 +63,8 @@ export const draftFromIou = (iou: Iou): IouDraft => ({
 
 const parseAmount = (amount: string) => Number(amount.replace(",", "."));
 
-type Field = "person" | "newPerson" | "amount" | "date" | "details" | "repayAmount" | "remindOn" | "rate" | "months" | "firstPayment";
-const FIELD_ORDER = ["person", "newPerson", "amount", "date", "details", "repayAmount", "rate", "months", "firstPayment", "remindOn"] as const;
+type Field = "person" | "newPerson" | "amount" | "date" | "details" | "repayAmount" | "remindOn" | "remindAt" | "rate" | "months" | "firstPayment";
+const FIELD_ORDER = ["person", "newPerson", "amount", "date", "details", "repayAmount", "rate", "months", "firstPayment", "remindOn", "remindAt"] as const;
 type Errors = Partial<Record<Field, string>>;
 
 /** Typing a new name is shown when there's nobody to pick yet, or "Add a new person" is chosen. */
@@ -86,6 +89,7 @@ function validate(d: IouDraft, people: Person[]): Errors {
     else if (back <= 0) errors.repayAmount = "What's paid back must be more than 0.";
   }
   if (d.repay !== "plan" && d.remindOn && !isIsoDate(d.remindOn)) errors.remindOn = "Enter a real date, like 2026-12-01, or leave it blank.";
+  if (d.remindAt && !isTime(d.remindAt)) errors.remindAt = "Enter a time like 9:00 AM, or leave it blank for 9:00 AM.";
   if (d.repay === "plan") {
     const checked = checkPlan(d);
     Object.assign(errors, checked.errors);
@@ -155,6 +159,7 @@ export function IouForm({
     details: useRef<HTMLTextAreaElement>(null),
     repayAmount: useRef<HTMLInputElement>(null),
     remindOn: useRef<HTMLInputElement>(null),
+    remindAt: useRef<HTMLInputElement>(null),
     rate: useRef<HTMLInputElement>(null),
     months: useRef<HTMLInputElement>(null),
     firstPayment: useRef<HTMLInputElement>(null),
@@ -202,6 +207,8 @@ export function IouForm({
         interest: draft.repay === "plan" ? checkPlan(draft).plan : undefined,
         // A plan's payment dates are its reminders, so a typed reminder is dropped with one.
         remindOn: draft.repay !== "plan" && draft.remindOn ? draft.remindOn : undefined,
+        // Kept only with a reminder date or a plan (see withRemindAt).
+        remindAt: draft.remindAt || DEFAULT_REMIND_AT,
         repayAmount: draft.repay === "different" ? money(draft.repayAmount) : undefined,
         details: draft.details.trim() || undefined,
       });
@@ -222,11 +229,30 @@ export function IouForm({
       firstPayment: repay === "plan" && !d.firstPayment && isIsoDate(d.date) ? addMonths(d.date, 1) : d.firstPayment,
     }));
     // Errors for fields that are now hidden would only confuse.
-    setErrors((e) => ({ ...e, repayAmount: undefined, rate: undefined, months: undefined, firstPayment: undefined, remindOn: undefined }));
+    setErrors((e) => ({ ...e, repayAmount: undefined, rate: undefined, months: undefined, firstPayment: undefined, remindOn: undefined, remindAt: undefined }));
   };
   const amounts = draft.repay === "plan" ? preview(draft) : undefined;
   const diff = draft.repay === "different" ? difference(draft) : undefined;
   const they = draft.direction === "owesMe" ? "they" : "you";
+
+  // One time per IOU, for its reminder date or all its payment dates. Blank means 9:00 AM.
+  const timeField = (hint: string) => (
+    <div>
+      <label htmlFor="remindAt" className="mb-1 block font-semibold text-ink">
+        Time <span className="font-normal text-muted">(optional)</span>
+      </label>
+      <input
+        ref={refs.remindAt}
+        id="remindAt"
+        type="time"
+        value={draft.remindAt}
+        onChange={(e) => set("remindAt", e.target.value)}
+        className={inputClass}
+        {...described("remindAt", hint)}
+      />
+      {errorText("remindAt")}
+    </div>
+  );
 
   const errorText = (key: Field) =>
     errors[key] && (
@@ -503,7 +529,11 @@ export function IouForm({
                 />
                 {errorText("firstPayment")}
               </div>
+              {timeField("plan-time-hint")}
             </div>
+            <p id="plan-time-hint" className="-mt-2 text-sm text-muted">
+              The time applies to every payment date, on this device's clock.
+            </p>
 
             {paidPayments > 0 && (
               <p role="note" className="rounded-sm border border-warning bg-warning-soft p-3 text-sm text-ink">
@@ -541,22 +571,28 @@ export function IouForm({
 
       {draft.repay !== "plan" && (
         <div>
-          <label htmlFor="remindOn" className="mb-1 block font-semibold text-ink">
-            Remind me on <span className="font-normal text-muted">(optional)</span>
-          </label>
-          <input
-            ref={refs.remindOn}
-            id="remindOn"
-            type="date"
-            value={draft.remindOn}
-            onChange={(e) => set("remindOn", e.target.value)}
-            className={inputClass}
-            {...described("remindOn", "remindOn-hint")}
-          />
+          {/* grid-cols-1 lets the columns shrink below the date box's natural width at large text sizes. */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-[3fr_2fr]">
+            <div>
+              <label htmlFor="remindOn" className="mb-1 block font-semibold text-ink">
+                Remind me on <span className="font-normal text-muted">(optional)</span>
+              </label>
+              <input
+                ref={refs.remindOn}
+                id="remindOn"
+                type="date"
+                value={draft.remindOn}
+                onChange={(e) => set("remindOn", e.target.value)}
+                className={inputClass}
+                {...described("remindOn", "remindOn-hint")}
+              />
+              {errorText("remindOn")}
+            </div>
+            {timeField("remindOn-hint")}
+          </div>
           <p id="remindOn-hint" className="mt-1 text-sm text-muted">
-            Shows under Due soon on Home from a week before, and can be added to your calendar.
+            Shows under Due soon on Home from a week before, at this time on this device, and can be added to your calendar.
           </p>
-          {errorText("remindOn")}
         </div>
       )}
 

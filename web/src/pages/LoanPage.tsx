@@ -3,7 +3,7 @@ import { ConfirmDialog, EmptyState, PageHeader, ProgressBar, useDocumentTitle, u
 import { balanceTone } from "../components/person";
 import { type IouDraft, IouForm, draftFromIou } from "../components/IouForm";
 import { ActionButton, Actions, BackLink, IousPending, NavButton } from "../components/ui";
-import { formatDate, formatMoney, formatSigned, iouLabel, personOf, signedAmount, signedOutstanding, todayIso } from "../lib/balances";
+import { formatDate, formatMoney, formatSigned, formatTime, iouLabel, personOf, signedAmount, signedOutstanding, todayIso } from "../lib/balances";
 import { buildIcs, downloadFile, icsFilename } from "../lib/calendar";
 import { dueDates, isOverdue } from "../lib/reminders";
 import { buildSchedule, outstandingCents, totalCents } from "../lib/repayments";
@@ -12,7 +12,7 @@ import { pwa } from "../pwa";
 import { ROUTES, type Navigate } from "../routes";
 import { deleteIou, editIou, type IouFields, markPayment, updateIou } from "../storage/ious";
 import { useIouSaver, useIous } from "../storage/useIous";
-import type { Iou } from "../types/iou";
+import { DEFAULT_REMIND_AT, type Iou } from "../types/iou";
 
 const sameDraft = (a: IouDraft, b: IouDraft) => (Object.keys(a) as (keyof IouDraft)[]).every((k) => a[k] === b[k]);
 
@@ -119,6 +119,9 @@ export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigat
   const paidOn = new Map((plan?.paidPayments ?? []).map((p) => [p.number, p.date]));
   const remaining = signedOutstanding(iou);
   const today = todayIso();
+  const now = new Date();
+  // One time for this IOU's reminder or every payment date (9:00 AM unless chosen).
+  const time = iou.remindAt ?? DEFAULT_REMIND_AT;
   // Every date still due: unpaid payments, or a plain IOU's reminder. Empty once paid.
   const due = dueDates(iou, personName);
 
@@ -193,8 +196,8 @@ export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigat
           <Detail term="Who owes whom">{iou.direction === "owesMe" ? "They owe me" : "I owe them"}</Detail>
           {!plan && iou.remindOn && !iou.paid && (
             <Detail term="Remind me on">
-              {formatDate(iou.remindOn)}
-              {isOverdue(iou.remindOn, today) && <span className="font-semibold text-danger"> · Overdue</span>}
+              {formatDate(iou.remindOn)} at {formatTime(time)}
+              {isOverdue(iou.remindOn, time, now) && <span className="font-semibold text-danger"> · Overdue</span>}
             </Detail>
           )}
           {iou.details && (
@@ -248,7 +251,7 @@ export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigat
           <ol className="flex flex-col gap-2">
             {schedule.payments.map((p) => {
               const paidDate = paidOn.get(p.number);
-              const overdue = !paidDate && p.dueDate < today;
+              const overdue = !paidDate && isOverdue(p.dueDate, time, now);
               return (
                 <li
                   key={p.number}
@@ -259,7 +262,7 @@ export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigat
                       Payment {p.number} <span className="font-normal text-muted">of {schedule.payments.length}</span>
                     </p>
                     <p className="text-sm text-muted">
-                      Due {formatDate(p.dueDate)} ·{" "}
+                      Due {formatDate(p.dueDate)}, {formatTime(time)} ·{" "}
                       {paidDate ? (
                         <span className="font-semibold text-accent-deep">
                           <span aria-hidden="true">✓ </span>Paid {formatDate(paidDate)}
@@ -317,8 +320,8 @@ function Detail({ term, wide = false, children }: { term: string; wide?: boolean
   );
 }
 
-function describePlan({ interest }: Iou) {
+function describePlan({ interest, remindAt }: Iou) {
   if (!interest) return "";
   const months = `${interest.months} monthly ${interest.months === 1 ? "payment" : "payments"}`;
-  return `${interest.annualRate}% a year, ${months} from ${formatDate(interest.firstPaymentDate)}`;
+  return `${interest.annualRate}% a year, ${months} from ${formatDate(interest.firstPaymentDate)}, due at ${formatTime(remindAt ?? DEFAULT_REMIND_AT)}`;
 }

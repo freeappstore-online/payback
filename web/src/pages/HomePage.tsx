@@ -2,8 +2,8 @@ import { ListRow, PageHeader, useToast } from "@freeappstore/sdk/ui";
 import { Initials, balanceTone } from "../components/person";
 import { ActionButton, IousPending, NavButton, VisuallyHidden } from "../components/ui";
 import { Welcome } from "../components/Welcome";
-import { balancesByPerson, formatDate, formatMoney, formatSigned, type PersonBalance, todayIso, totals } from "../lib/balances";
-import { type DueItem, isOverdue, upcoming, UPCOMING_DAYS } from "../lib/reminders";
+import { balancesByPerson, formatMoney, formatSigned, type PersonBalance, totals } from "../lib/balances";
+import { type DueItem, dueLabel, isOverdue, upcoming, UPCOMING_DAYS } from "../lib/reminders";
 import { ROUTES, type Navigate } from "../routes";
 import { useIous } from "../storage/useIous";
 
@@ -47,9 +47,9 @@ function dueTitle(item: DueItem) {
  * to its Loan page. Not shown at all when nothing is due. Worked out on this
  * device each time Home opens: no sign-in or push messages involved.
  */
-function Upcoming({ items, today, navigate }: { items: DueItem[]; today: string; navigate: Navigate }) {
+function Upcoming({ items, now, navigate }: { items: DueItem[]; now: Date; navigate: Navigate }) {
   if (items.length === 0) return null;
-  const overdue = items.filter((i) => isOverdue(i.date, today)).length;
+  const overdue = items.filter((i) => isOverdue(i.date, i.time, now)).length;
   return (
     <section aria-labelledby="upcoming-title" className="mb-4 rounded-lg border border-line bg-card p-4 shadow-sm sm:p-5">
       <h2 id="upcoming-title" className="text-lg font-semibold text-ink-strong">
@@ -61,7 +61,7 @@ function Upcoming({ items, today, navigate }: { items: DueItem[]; today: string;
       </p>
       <ul className="mt-3 flex flex-col divide-y divide-line">
         {items.map((item) => {
-          const late = isOverdue(item.date, today);
+          const late = isOverdue(item.date, item.time, now);
           const href = ROUTES.loan(item.iouId);
           const what = item.kind === "payment" ? `Payment ${item.number} of ${item.of}` : "Reminder";
           return (
@@ -82,9 +82,7 @@ function Upcoming({ items, today, navigate }: { items: DueItem[]; today: string;
                   </span>
                 </span>
                 {/* "Overdue" is written out, so it doesn't rely on the red alone. */}
-                <span className={`text-sm font-semibold ${late ? "text-danger" : "text-ink"}`}>
-                  {late ? `Overdue · ${formatDate(item.date)}` : item.date === today ? "Due today" : `Due ${formatDate(item.date)}`}
-                </span>
+                <span className={`text-sm font-semibold ${late ? "text-danger" : "text-ink"}`}>{dueLabel(item.date, item.time, now)}</span>
               </a>
             </li>
           );
@@ -134,8 +132,8 @@ export function HomePage({ navigate }: { navigate: Navigate }) {
   // Biggest open balance first (balancesByPerson's order); people with nothing open go in a collapsed section.
   const open = people.filter((p) => p.openCount > 0);
   const settled = people.filter((p) => p.openCount === 0);
-  const today = todayIso();
-  const due = upcoming(ious, saved, today);
+  const now = new Date();
+  const due = upcoming(ious, saved, now);
 
   // People are sorted by biggest open balance, so the first unsettled one is the most pressing.
   const settleUp = () => {
@@ -148,7 +146,7 @@ export function HomePage({ navigate }: { navigate: Navigate }) {
     <>
       <HomeHeader />
 
-      <Upcoming items={due} today={today} navigate={navigate} />
+      <Upcoming items={due} now={now} navigate={navigate} />
 
       <section aria-labelledby="net-label" className="rounded-lg border border-line bg-card p-5 shadow-sm">
         <h2 id="net-label" className="text-lg font-semibold text-muted">

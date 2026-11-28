@@ -6,6 +6,8 @@ import { dueDates, upcoming, withReminder } from "./reminders";
 import { addDays, setPaymentPaid } from "./repayments";
 
 const today = "2026-11-26";
+// Noon on Nov 26, local time.
+const now = new Date(2026, 10, 26, 12, 0);
 const people = [
   { id: "p1", name: "Sam Lee" },
   { id: "p2", name: "Alex" },
@@ -26,7 +28,7 @@ const loan: Iou = { ...plain("loan"), personId: "p2", amount: 300, note: "Car", 
 
 describe("upcoming", () => {
   it("lists overdue items and those due within 7 days, soonest first, and nothing later", () => {
-    const items = upcoming([plain("a", "2026-12-03"), plain("b", "2026-12-04"), plain("c", "2026-11-26"), loan], people, today);
+    const items = upcoming([plain("a", "2026-12-03"), plain("b", "2026-12-04"), plain("c", "2026-11-26"), loan], people, now);
     expect(items.map((i) => [i.iouId, i.date])).toEqual([
       ["loan", "2026-11-20"],
       ["c", "2026-11-26"],
@@ -38,14 +40,14 @@ describe("upcoming", () => {
 
   it("leaves out paid payments, paid IOUs and IOUs with no reminder", () => {
     const paidFirst = setPaymentPaid(loan, 1, true, today);
-    expect(upcoming([paidFirst, plain("a"), plain("b", "2026-11-27", { paid: true, paidDate: today })], people, today)).toEqual([]);
+    expect(upcoming([paidFirst, plain("a"), plain("b", "2026-11-27", { paid: true, paidDate: today })], people, now)).toEqual([]);
     // Every overdue payment is listed, not just the first.
     const late = { ...loan, interest: { ...loan.interest!, firstPaymentDate: "2026-09-01" } };
-    expect(upcoming([late], people, today).map((i) => i.number)).toEqual([1, 2, 3]);
+    expect(upcoming([late], people, now).map((i) => i.number)).toEqual([1, 2, 3]);
   });
 
   it("is empty when nothing is due, so Home can hide the card", () => {
-    expect(upcoming([plain("a", "2027-01-01")], people, today)).toEqual([]);
+    expect(upcoming([plain("a", "2027-01-01")], people, now)).toEqual([]);
   });
 });
 

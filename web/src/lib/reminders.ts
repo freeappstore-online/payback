@@ -1,8 +1,8 @@
-import type { Iou, Person } from "../types/iou";
-import { iouLabel, personOf } from "./balances";
+import { DEFAULT_REMIND_AT, type Iou, type Person } from "../types/iou";
+import { formatDate, formatTime, iouLabel, personOf } from "./balances";
 import { addDays, buildSchedule, totalCents } from "./repayments";
 
-/** How far ahead Home's Upcoming card looks. */
+/** How far ahead Home's Due soon card looks. */
 export const UPCOMING_DAYS = 7;
 
 /** One date something is due on an open IOU: a plan's payment, or a plain IOU's reminder. */
@@ -12,6 +12,8 @@ export interface DueItem {
   kind: "payment" | "reminder";
   /** ISO date (YYYY-MM-DD). */
   date: string;
+  /** Local time, "HH:MM": the IOU's reminder time. */
+  time: string;
   /** The payment's amount, or all a plain IOU owes (its repayment amount if different). */
   cents: number;
   /** Payment number (plans only). */
@@ -30,7 +32,7 @@ export interface DueItem {
  */
 export function dueDates(iou: Iou, personName: string): DueItem[] {
   if (iou.paid) return [];
-  const base = { iouId: iou.id, direction: iou.direction, personName, label: iouLabel(iou) };
+  const base = { iouId: iou.id, direction: iou.direction, personName, label: iouLabel(iou), time: iou.remindAt ?? DEFAULT_REMIND_AT };
   if (iou.interest) {
     const paid = new Set((iou.interest.paidPayments ?? []).map((p) => p.number));
     const { payments } = buildSchedule(iou.amount, iou.interest);
@@ -42,20 +44,46 @@ export function dueDates(iou: Iou, personName: string): DueItem[] {
   return [{ ...base, kind: "reminder", date: iou.remindOn, cents: totalCents(iou) }];
 }
 
+/** The moment a date and local time ("HH:MM") fall on, in the device's time zone. */
+export function dueAt(date: string, time: string): Date {
+  const [y, m, d] = date.split("-").map(Number);
+  const [h, min] = time.split(":").map(Number);
+  return new Date(y, m - 1, d, h, min);
+}
+
+/** Overdue only once the date and the time have both passed. */
+export const isOverdue = (date: string, time: string, now: Date) => now.getTime() > dueAt(date, time).getTime();
+
+/** Today's date (YYYY-MM-DD) for `now`, in the device's time zone. */
+const localIso = (now: Date) => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+
 /**
- * What Home's Upcoming card lists: everything overdue (before `today`) and
- * everything due from today through the next `days` days, soonest first.
+ * What Home's Due soon card lists: everything overdue, and everything due from
+ * now through the next `days` days, soonest first.
  */
-export function upcoming(ious: Iou[], people: Person[], today: string, days = UPCOMING_DAYS): DueItem[] {
-  const until = addDays(today, days);
+export function upcoming(ious: Iou[], people: Person[], now: Date, days = UPCOMING_DAYS): DueItem[] {
+  const until = addDays(localIso(now), days);
   return ious
     .flatMap((iou) => dueDates(iou, personOf(people, iou)?.name ?? "Unknown"))
     .filter((item) => item.date <= until)
-    .sort((a, b) => a.date.localeCompare(b.date) || a.personName.localeCompare(b.personName) || (a.number ?? 0) - (b.number ?? 0));
+    .sort(
+      (a, b) =>
+        dueAt(a.date, a.time).getTime() - dueAt(b.date, b.time).getTime() ||
+        a.personName.localeCompare(b.personName) ||
+        (a.number ?? 0) - (b.number ?? 0),
+    );
 }
 
-/** True when `date` is before `today` (both ISO dates, so text order is date order). */
-export const isOverdue = (date: string, today: string) => date < today;
+/** "Overdue · Nov 20, 9:00 AM", "Today, 6:30 PM", "Tomorrow, 9:00 AM" or "Wed, Dec 3, 9:00 AM". */
+export function dueLabel(date: string, time: string, now: Date): string {
+  const today = localIso(now);
+  const at = formatTime(time);
+  if (isOverdue(date, time, now)) return `Overdue · ${date === today ? "Today" : formatDate(date)}, ${at}`;
+  if (date === today) return `Today, ${at}`;
+  if (date === addDays(today, 1)) return `Tomorrow, ${at}`;
+  const day = dueAt(date, time).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  return `${day}, ${at}`;
+}
 
 /**
  * Set or clear a plain IOU's reminder. An IOU with a plan never keeps one: its
@@ -64,4 +92,13 @@ export const isOverdue = (date: string, today: string) => date < today;
 export function withReminder(iou: Iou, remindOn: string | undefined): Iou {
   const { remindOn: _old, ...rest } = iou;
   return remindOn && !iou.interest ? { ...rest, remindOn } : rest;
+}
+
+/**
+ * Set or clear the reminder time. Kept only when there's something to remind
+ * about: a reminder date, or a plan's payment dates.
+ */
+export function withRemindAt(iou: Iou, remindAt: string | undefined): Iou {
+  const { remindAt: _old, ...rest } = iou;
+  return remindAt && (iou.remindOn || iou.interest) ? { ...rest, remindAt } : rest;
 }

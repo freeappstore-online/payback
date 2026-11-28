@@ -82,6 +82,12 @@ export function formatDate(iso: string): string {
   return new Date(y, m - 1, d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
+/** "18:30" → "6:30 PM", in the user's own clock style for en-US. */
+export function formatTime(hhmm: string): string {
+  const [h, m] = hhmm.split(":").map(Number);
+  return new Date(2000, 0, 1, h, m).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+}
+
 /** Today's date as YYYY-MM-DD in the user's own time zone. */
 export function todayIso(): string {
   const d = new Date();

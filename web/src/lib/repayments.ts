@@ -40,6 +40,9 @@ export function isIsoDate(value: string): boolean {
 
 const pad = (n: number, width = 2) => String(n).padStart(width, "0");
 
+/** True for a 24-hour time written as HH:MM, like "09:00" or "18:30". */
+export const isTime = (value: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+
 /**
  * The date `count` months after `iso`, keeping the same day of the month where
  * it exists: Jan 31 + 1 month is Feb 28 (or 29), and + 2 months is Mar 31.

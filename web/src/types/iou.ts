@@ -64,9 +64,17 @@ export interface Iou {
    * amount"). Only on an IOU without a plan. This, not `amount`, is what's owed.
    */
   repayAmount?: number;
+  /**
+   * Local time ("HH:MM", 24-hour) for the reminder date or every payment date,
+   * in the device's time zone. Missing means DEFAULT_REMIND_AT.
+   */
+  remindAt?: string;
   /** A longer note about the IOU, up to NOTE_MAX characters. */
   details?: string;
 }
+
+/** The reminder time when none was chosen, including on IOUs saved before times existed. */
+export const DEFAULT_REMIND_AT = "09:00";
 
 /** The longest a note (`details`) may be. */
 export const NOTE_MAX = 500;
