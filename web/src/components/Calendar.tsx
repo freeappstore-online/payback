@@ -1,8 +1,14 @@
 import { useToast } from "@freeappstore/sdk/ui";
 import { useRef } from "react";
-import { addToCalendar, buildIcs, googleCalendarUrl, isIOS } from "../lib/calendar";
+import { addToCalendar, buildIcs, googleCalendarUrl, isIOS, isStandalone } from "../lib/calendar";
 import type { DueItem } from "../lib/reminders";
-import { ActionButton, buttonClass } from "./ui";
+import { buttonClass } from "./ui";
+
+/**
+ * Calendar buttons are a smaller, secondary option (reminders are the main
+ * one), but keep a 44px tap target.
+ */
+const SMALL = buttonClass("link", "min-h-11 text-sm");
 
 const dates = (n: number) => (n === 1 ? "1 date" : `${n} dates`);
 
@@ -30,9 +36,9 @@ export function AddToCalendarButton({ items, filename, describedBy }: { items: D
     }
   };
   return (
-    <ActionButton onClick={() => void onClick()} aria-describedby={describedBy}>
+    <button type="button" onClick={() => void onClick()} aria-describedby={describedBy} className={SMALL}>
       Add to calendar
-    </ActionButton>
+    </button>
   );
 }
 
@@ -44,15 +50,21 @@ export function GoogleCalendarLink({ item }: { item: DueItem }) {
       target="_blank"
       rel="noopener noreferrer"
       aria-label="Add to Google Calendar (opens in a new tab)"
-      className={buttonClass("secondary", "gap-1.5")}
+      className={`${SMALL} gap-1`}
     >
       Add to Google Calendar <span aria-hidden="true">↗</span>
     </a>
   );
 }
 
-/** iPhone only: where the file ends up if Calendar doesn't open by itself. */
+/**
+ * Whether to offer calendar files at all. Not from the iPhone Home Screen app,
+ * where they rarely open Calendar; reminders cover that case.
+ */
+export const showCalendarOptions = () => !isStandalone();
+
+/** iPhone (in Safari) only: where the file ends up if Calendar doesn't open by itself. */
 export function IosCalendarHelp() {
-  if (!isIOS()) return null;
+  if (!isIOS() || isStandalone()) return null;
   return <> If it doesn't open Calendar, find the .ics file in the Files app → Downloads, tap it, then Add All.</>;
 }

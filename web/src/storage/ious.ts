@@ -70,6 +70,12 @@ async function readData(tx: RecordTransaction): Promise<PayBackData> {
   return data;
 }
 
+/** Fired on window after saved data has changed, once the change has committed. */
+export const DATA_CHANGED = "payback:data-changed";
+const announceChange = () => {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(DATA_CHANGED));
+};
+
 /** Run one all-or-nothing change. The result is ok only after it has committed. */
 async function transact<T>(run: (tx: RecordTransaction) => Promise<T>): Promise<StorageResult<T>> {
   const opened = await openStore({ namespace: NAMESPACE, version: STORE_VERSION });
@@ -86,15 +92,19 @@ async function transact<T>(run: (tx: RecordTransaction) => Promise<T>): Promise<
  * data (or nothing, to write nothing) and the caller's result. Data that breaks
  * the rules is never written.
  */
-function update<T>(change: (data: PayBackData) => { next?: PayBackData; value: T }): Promise<StorageResult<T>> {
-  return transact(async (tx) => {
+async function update<T>(change: (data: PayBackData) => { next?: PayBackData; value: T }): Promise<StorageResult<T>> {
+  let wrote = false;
+  const result = await transact(async (tx) => {
     const { next, value } = change(await readData(tx));
     if (next) {
       if (!isPayBackData(next)) throw new DOMException("Refused to save inconsistent data.", "DataError");
       await tx.put(DATA_KEY, next);
+      wrote = true;
     }
     return value;
   });
+  if (result.ok && wrote) announceChange();
+  return result;
 }
 
 /** A sentence for the user explaining why storage failed. */
@@ -237,6 +247,7 @@ export async function clearAllData(): Promise<StorageResult<true>> {
     return true as const;
   });
   if (!cleared.ok) return cleared;
+  announceChange();
   try {
     localStorage.removeItem(LEGACY_KEY);
     localStorage.removeItem(LEGACY_BROKEN_KEY);

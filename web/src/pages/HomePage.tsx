@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ListRow, PageHeader, useToast } from "@freeappstore/sdk/ui";
-import { AddToCalendarButton, IosCalendarHelp } from "../components/Calendar";
+import { AddToCalendarButton, IosCalendarHelp, showCalendarOptions } from "../components/Calendar";
+import { RemindersControl } from "../components/Reminders";
 import { Initials, balanceTone } from "../components/person";
 import { ActionButton, IousPending, NavButton, VisuallyHidden } from "../components/ui";
 import { Welcome } from "../components/Welcome";
@@ -102,13 +103,17 @@ function DueSoon({ items, now, navigate }: { items: DueItem[]; now: Date; naviga
         </ActionButton>
       )}
       <div className="mt-4 flex flex-col gap-2 border-t border-line pt-3">
-        <p id="due-soon-calendar" className="text-sm text-muted">
-          Want phone notifications? Add these dates to your calendar.
-          <IosCalendarHelp />
-        </p>
-        <div>
-          <AddToCalendarButton items={items} filename="payback-due-soon.ics" describedBy="due-soon-calendar" />
-        </div>
+        <p className="text-sm font-semibold text-ink">Want phone notifications?</p>
+        <RemindersControl variant="card" />
+        {showCalendarOptions() && (
+          <div className="flex flex-wrap items-center gap-x-2">
+            <span id="due-soon-calendar" className="text-sm text-muted">
+              Or add these dates to your calendar.
+              <IosCalendarHelp />
+            </span>
+            <AddToCalendarButton items={items} filename="payback-due-soon.ics" describedBy="due-soon-calendar" />
+          </div>
+        )}
       </div>
     </section>
   );

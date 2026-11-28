@@ -29,5 +29,11 @@
       "type": "image/png",
       "purpose": "maskable"
     }
+  ],
+  "permissions": [
+    {
+      "name": "notifications",
+      "reason": "Optional reminders when a payment is due. Only asked when you tap Turn on reminders."
+    }
   ]
 }

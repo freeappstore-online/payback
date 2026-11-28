@@ -161,7 +161,7 @@ export function isIOS(nav: Navigator = navigator): boolean {
 }
 
 /** Running as an app added to the Home Screen, not in a browser tab. */
-function isStandalone(): boolean {
+export function isStandalone(): boolean {
   return (navigator as Navigator & { standalone?: boolean }).standalone === true || window.matchMedia?.("(display-mode: standalone)").matches === true;
 }
 

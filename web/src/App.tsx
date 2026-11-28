@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { initApp } from "@freeappstore/sdk";
 import { type NavItem, Shell } from "@freeappstore/sdk/ui";
+import { fas } from "./fas";
+import { startReminderSync } from "./storage/pushReminders";
 import { matchRoute, ROUTES } from "./routes";
 import { HomePage } from "./pages/HomePage";
 import type { IouDraft } from "./components/IouForm";
@@ -12,7 +13,8 @@ import { LoanPage } from "./pages/LoanPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 
-export const fas = initApp({ appId: "payback" });
+// One shared SDK instance (see fas.ts); re-exported for existing imports.
+export { fas };
 
 // Primary screens only. Add an IOU, Person and Loan are detail
 // routes reached from buttons inside the screens.
@@ -33,6 +35,9 @@ export default function App() {
   // App-owned for the same reason.
   const loanEditFor = useRouteDraft<IouDraft>();
   const profileEditFor = useRouteDraft<ProfileDraft>();
+
+  // Phone reminders follow every saved change, app open and sign-in (only once turned on).
+  useEffect(() => startReminderSync(), []);
 
   // Keep the screen in step with the browser's back and forward buttons.
   useEffect(() => {

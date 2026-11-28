@@ -1,6 +1,7 @@
 import { type ChangeEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import type { ImportMode } from "@freeappstore/sdk/backup";
 import { ConfirmDialog, Modal, PageHeader, Spinner, useToast } from "@freeappstore/sdk/ui";
+import { RemindersControl } from "../components/Reminders";
 import { ActionButton } from "../components/ui";
 import { formatDate, formatMoney, type PersonBalance, type Totals } from "../lib/balances";
 import { mergeData } from "../lib/people";
@@ -165,6 +166,17 @@ export function SettingsPage() {
       )}
 
       <div className="flex flex-col gap-3">
+        <section aria-labelledby="reminders-title" className="flex flex-col gap-2 rounded-lg border border-line bg-card p-4 shadow-sm">
+          <h2 id="reminders-title" className="font-semibold text-ink-strong">
+            Phone reminders
+          </h2>
+          <p className="text-sm text-muted">
+            A notification at each payment's time, saying only "You have a payment due". Needs a free FreeAppStore sign-in.
+            Your IOUs stay on this device; FreeAppStore keeps only the times of your next 20 due dates, under your account,
+            until you turn reminders off.
+          </p>
+          <RemindersControl variant="settings" />
+        </section>
         <DataAction
           title="Export backup"
           description="Save a copy of your people and IOUs as a file you can keep somewhere safe."

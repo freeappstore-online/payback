@@ -4,7 +4,7 @@ import { balanceTone } from "../components/person";
 import { type IouDraft, IouForm, draftFromIou } from "../components/IouForm";
 import { ActionButton, Actions, BackLink, IousPending, NavButton } from "../components/ui";
 import { formatDate, formatMoney, formatSigned, formatTime, iouLabel, personOf, signedAmount, signedOutstanding, todayIso } from "../lib/balances";
-import { AddToCalendarButton, GoogleCalendarLink, IosCalendarHelp } from "../components/Calendar";
+import { AddToCalendarButton, GoogleCalendarLink, IosCalendarHelp, showCalendarOptions } from "../components/Calendar";
 import { icsFilename, nextDue } from "../lib/calendar";
 import { dueDates, isOverdue } from "../lib/reminders";
 import { buildSchedule, outstandingCents, totalCents } from "../lib/repayments";
@@ -223,9 +223,10 @@ export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigat
         </ActionButton>
       </div>
 
-      {next && (
-        <div className="mt-4 flex flex-col gap-2">
-          <div className="flex flex-wrap gap-2">
+      {/* Not from the iPhone Home Screen app, where reminders (Home › Due soon) do this job. */}
+      {next && showCalendarOptions() && (
+        <div className="mt-4 flex flex-col gap-1">
+          <div className="flex flex-wrap gap-x-4">
             <AddToCalendarButton items={due} filename={icsFilename(iouLabel(iou))} describedBy="calendar-hint" />
             <GoogleCalendarLink item={next} />
           </div>
