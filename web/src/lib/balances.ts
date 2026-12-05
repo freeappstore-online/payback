@@ -119,3 +119,20 @@ export function sortPeopleBy(
   const next = (p: PersonBalance) => due.get(p.id)?.nextAt ?? Infinity;
   return [...people].sort((a, b) => rank(a) - rank(b) || next(a) - next(b) || byOwed(a, b));
 }
+
+/**
+ * The headline for one person's balance. With money going both ways it's one
+ * net figure, said as such ("You're owed $20.00 overall"), with the two sides
+ * beneath; otherwise the plain direction. Paid IOUs don't count.
+ */
+export function personBalanceWording(ious: Iou[], name: string): { headline: string; breakdown?: string } {
+  const open = ious.filter((i) => !i.paid);
+  if (open.length === 0) return { headline: "All settled" };
+  const t = totals(open);
+  const mixed = t.owedToMe > 0 && t.iOwe > 0;
+  if (!mixed) return { headline: t.net > 0 ? `${name} owes you` : t.net < 0 ? `You owe ${name}` : "All settled" };
+  const breakdown = `${name} owes you ${formatMoney(t.owedToMe)} · You owe ${name} ${formatMoney(t.iOwe)}`;
+  if (t.net > 0) return { headline: `You're owed ${formatMoney(t.net)} overall`, breakdown };
+  if (t.net < 0) return { headline: `You owe ${formatMoney(t.net)} overall`, breakdown };
+  return { headline: "You're even overall", breakdown };
+}

@@ -3,13 +3,23 @@ import { ConfirmDialog, EmptyState, PageHeader, useDocumentTitle, useToast } fro
 import { Initials, balanceTone } from "../components/person";
 import { PersonForm, type ProfileDraft, type ProfileErrors, draftFromPerson } from "../components/PersonForm";
 import { ActionButton, BackLink, IousPending, NavButton } from "../components/ui";
-import { formatDate, formatMoney, formatSigned, iouLabel as label, signedAmount as signed, signedOutstanding, todayIso, totals } from "../lib/balances";
+import {
+  formatDate,
+  formatMoney,
+  formatSigned,
+  iouLabel as label,
+  personBalanceWording,
+  signedAmount as signed,
+  signedOutstanding,
+  todayIso,
+  totals,
+} from "../lib/balances";
 import { lastPaidNumber, nextUnpaid, outstandingCents, totalCents } from "../lib/repayments";
 import { findByName } from "../lib/people";
 import type { RouteDraft } from "../lib/useRouteDraft";
 import { pwa } from "../pwa";
 import { ROUTES, type Navigate } from "../routes";
-import { deleteIou, markPayment, mergePerson, removePerson, savePerson, storageProblem, updateIou } from "../storage/ious";
+import { deleteIou, markPayment, mergePerson, removePerson, savePerson, settleAll, storageProblem, updateIou } from "../storage/ious";
 import { useIouSaver, useIous } from "../storage/useIous";
 import type { Iou, Person, PersonProfile } from "../types/iou";
 
@@ -28,8 +38,11 @@ export function PersonPage({ id, navigate, edit }: { id: string; navigate: Navig
   const [toDelete, setToDelete] = useState<Iou | null>(null);
   const [pendingMerge, setPendingMerge] = useState<PendingMerge | null>(null);
   const [confirmingDeletePerson, setConfirmingDeletePerson] = useState(false);
+  const [confirmingSettleAll, setConfirmingSettleAll] = useState(false);
+  // Settled IOUs show the latest 3 until "See more".
+  const [showAllPaid, setShowAllPaid] = useState(false);
   const openHeading = useRef<HTMLHeadingElement>(null);
-  const paidSummary = useRef<HTMLElement>(null);
+  const paidSummary = useRef<HTMLHeadingElement>(null);
 
   // Links from before people had ids used the name, e.g. /person/Sam. Those still work.
   const people = state.status === "ready" ? state.people : [];
@@ -232,6 +245,17 @@ export function PersonPage({ id, navigate, edit }: { id: string; navigate: Navig
 
   const open = ious.filter((i) => !i.paid).sort((a, b) => b.date.localeCompare(a.date));
   const paid = ious.filter((i) => i.paid).sort((a, b) => (b.paidDate ?? "").localeCompare(a.paidDate ?? ""));
+  const PAID_SHOWN = 3;
+  const shownPaid = showAllPaid ? paid : paid.slice(0, PAID_SHOWN);
+  const wording = personBalanceWording(ious, person.name);
+
+  const confirmSettleAll = async () => {
+    setConfirmingSettleAll(false);
+    const n = open.length;
+    if (await save(() => settleAll(person.id, todayIso()), `Settled up with ${person.name}: ${n === 1 ? "1 IOU" : `${n} IOUs`} marked paid.`)) {
+      openHeading.current?.focus();
+    }
+  };
   const hasDetails = person.nickname || person.phone || person.email || person.note;
 
   return (
@@ -279,13 +303,16 @@ export function PersonPage({ id, navigate, edit }: { id: string; navigate: Navig
       </section>
 
       <section aria-label="Balance" className="mt-4 rounded-lg border border-line bg-card p-5 shadow-sm">
-        <p className="text-sm font-semibold text-muted">
-          {net > 0 ? `${person.name} owes you` : net < 0 ? `You owe ${person.name}` : "All settled"}
-        </p>
+        <p className="text-sm font-semibold text-muted">{wording.headline}</p>
         <p className={`mt-1 text-4xl font-bold ${balanceTone(net)}`}>{formatSigned(net)}</p>
-        <NavButton variant="primary" className="mt-4" href={addHref} onNavigate={navigate}>
-          {ious.length > 0 ? "Add another IOU" : "Add an IOU"}
-        </NavButton>
+        {/* Money going both ways: the net figure above, and what makes it up. */}
+        {wording.breakdown && <p className="mt-1 text-sm text-muted">{wording.breakdown}</p>}
+        <div className="mt-4 flex flex-wrap gap-2">
+          <NavButton variant="primary" href={addHref} onNavigate={navigate}>
+            {ious.length > 0 ? "Add another IOU" : "Add an IOU"}
+          </NavButton>
+          {open.length > 0 && <ActionButton onClick={() => setConfirmingSettleAll(true)}>Settle all</ActionButton>}
+        </div>
       </section>
 
       <h2 ref={openHeading} tabIndex={-1} className="mt-8 mb-3 text-lg font-semibold text-ink-strong focus:outline-none">
@@ -329,20 +356,12 @@ export function PersonPage({ id, navigate, edit }: { id: string; navigate: Navig
       )}
 
       {paid.length > 0 && (
-        <details className="group mt-8">
-          <summary
-            ref={paidSummary}
-            className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-sm text-ink-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden"
-          >
-            <span aria-hidden="true" className="inline-block text-lg transition-transform group-open:rotate-90">
-              ›
-            </span>
-            <h2 className="text-lg font-semibold">
-              Paid <span className="font-normal text-muted">({paid.length})</span>
-            </h2>
-          </summary>
-          <ul className="mt-3 flex flex-col gap-2">
-            {paid.map((iou) => (
+        <section aria-labelledby="paid-title" className="mt-8">
+          <h2 id="paid-title" ref={paidSummary} tabIndex={-1} className="mb-3 text-lg font-semibold text-ink-strong focus:outline-none">
+            Paid <span className="font-normal text-muted">({paid.length})</span>
+          </h2>
+          <ul id="paid-list" className="flex flex-col gap-2">
+            {shownPaid.map((iou) => (
               <IouCard
                 key={iou.id}
                 iou={iou}
@@ -365,8 +384,23 @@ export function PersonPage({ id, navigate, edit }: { id: string; navigate: Navig
               </IouCard>
             ))}
           </ul>
-        </details>
+          {paid.length > PAID_SHOWN && (
+            // One button whose label flips, so keyboard focus stays on it.
+            <ActionButton className="mt-3" aria-expanded={showAllPaid} aria-controls="paid-list" onClick={() => setShowAllPaid((v) => !v)}>
+              {showAllPaid ? "Show fewer" : `See more (${paid.length - PAID_SHOWN})`}
+            </ActionButton>
+          )}
+        </section>
       )}
+
+      <ConfirmDialog
+        open={confirmingSettleAll}
+        title={`Settle all with ${person.name}?`}
+        message={`All ${open.length === 1 ? "1 open IOU" : `${open.length} open IOUs`} with ${person.name} will be marked paid today, including any instalments still to pay. You can undo each one under Paid.`}
+        confirmLabel="Settle all"
+        onConfirm={() => void confirmSettleAll()}
+        onCancel={() => setConfirmingSettleAll(false)}
+      />
 
       <ConfirmDialog
         open={toDelete !== null}
@@ -424,8 +458,9 @@ function IouCard({
   const href = ROUTES.loan(iou.id);
   return (
     <li className="relative flex flex-col gap-3 rounded-lg border border-line bg-card p-4 shadow-sm hover:border-line-strong">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
+      {/* The amount wraps below the title at large text, rather than squeezing the title mid-word. */}
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+        <div className="min-w-0 grow basis-28">
           <a
             href={href}
             onClick={(e) => {

@@ -251,3 +251,13 @@ export function withDetails(iou: Iou, details: string | undefined): Iou {
   const { details: _old, ...rest } = iou;
   return details?.trim() ? { ...rest, details: details.trim() } : rest;
 }
+
+/** An IOU marked paid on `date`. With instalments, every unpaid payment is marked, so its paid status stays true to them. */
+export function settleIou(iou: Iou, date: string): Iou {
+  if (iou.paid) return iou;
+  if (!iou.interest) return { ...iou, paid: true, paidDate: date };
+  const done = new Set((iou.interest.paidPayments ?? []).map((p) => p.number));
+  let next = iou;
+  for (let n = 1; n <= iou.interest.months; n++) if (!done.has(n)) next = setPaymentPaid(next, n, true, date);
+  return next;
+}

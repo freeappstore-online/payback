@@ -83,7 +83,14 @@ export function RemindersControl() {
   );
 
   let body;
-  if (status.kind === "unsupported") {
+  if (status.kind === "unsupported" && status.reason === "requires-home-screen") {
+    body = (
+      <>
+        <h3 className="font-semibold text-ink">Add PayBack to your Home Screen</h3>
+        {note(unsupportedMessage(status.reason))}
+      </>
+    );
+  } else if (status.kind === "unsupported") {
     body = note(unsupportedMessage(status.reason));
   } else if (status.kind === "denied") {
     body = note(deniedMessage);

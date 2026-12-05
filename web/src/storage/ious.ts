@@ -16,7 +16,7 @@ import {
   updateProfile,
 } from "../lib/people";
 import { withRemindAt, withReminder } from "../lib/reminders";
-import { applyPlan, setPaymentPaid, withDetails, withRepayAmount } from "../lib/repayments";
+import { applyPlan, setPaymentPaid, settleIou, withDetails, withRepayAmount } from "../lib/repayments";
 import type { InterestPlan, Iou, LegacyIou, PayBackData, Person, PersonProfile } from "../types/iou";
 
 /** People and IOUs live together in one IndexedDB record, on this device only. */
@@ -184,6 +184,23 @@ export function markPayment(id: string, number: number, paid: boolean, date: str
     if (!current?.interest || number > current.interest.months) return { value: undefined };
     const changed = setPaymentPaid(current, number, paid, date);
     return { next: { ...data, ious: data.ious.map((i) => (i.id === id ? changed : i)) }, value: changed };
+  });
+}
+
+/**
+ * Mark every open IOU with this person paid on `date`, in one save. IOUs with
+ * instalments get every unpaid payment marked, so they count as paid too.
+ * The value is how many IOUs were settled (0 if there were none open).
+ */
+export function settleAll(personId: string, date: string): Promise<StorageResult<number>> {
+  return update((data) => {
+    let settled = 0;
+    const ious = data.ious.map((iou) => {
+      if (iou.personId !== personId || iou.paid) return iou;
+      settled += 1;
+      return settleIou(iou, date);
+    });
+    return settled ? { next: { ...data, ious }, value: settled } : { value: 0 };
   });
 }
 
