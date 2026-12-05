@@ -94,3 +94,28 @@ export function todayIso(): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
+
+/** How the people list can be ordered. */
+export type PeopleSort = "owed" | "name" | "urgent";
+
+/**
+ * Order people for Home. "owed": biggest balance either way first. "name": A to Z.
+ * "urgent": overdue first, then due soon, then anything else with a date ahead,
+ * each soonest first; then by balance. Ties go by name.
+ */
+export function sortPeopleBy(
+  people: PersonBalance[],
+  sort: PeopleSort,
+  due: Map<string, { state?: "overdue" | "soon"; nextAt?: number }>,
+): PersonBalance[] {
+  const byName = (a: PersonBalance, b: PersonBalance) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+  const byOwed = (a: PersonBalance, b: PersonBalance) => Math.abs(b.balance) - Math.abs(a.balance) || byName(a, b);
+  if (sort === "name") return [...people].sort(byName);
+  if (sort === "owed") return [...people].sort(byOwed);
+  const rank = (p: PersonBalance) => {
+    const d = due.get(p.id);
+    return d?.state === "overdue" ? 0 : d?.state === "soon" ? 1 : d?.nextAt !== undefined ? 2 : 3;
+  };
+  const next = (p: PersonBalance) => due.get(p.id)?.nextAt ?? Infinity;
+  return [...people].sort((a, b) => rank(a) - rank(b) || next(a) - next(b) || byOwed(a, b));
+}

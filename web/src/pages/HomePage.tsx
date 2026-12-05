@@ -1,12 +1,10 @@
 import { useState } from "react";
-import { ListRow, PageHeader, useToast } from "@freeappstore/sdk/ui";
-import { AddToCalendarButton, IosCalendarHelp, showCalendarOptions } from "../components/Calendar";
-import { RemindersControl } from "../components/Reminders";
+import { Badge, ListRow, PageHeader } from "@freeappstore/sdk/ui";
 import { Initials, balanceTone } from "../components/person";
-import { ActionButton, IousPending, NavButton, VisuallyHidden } from "../components/ui";
+import { IousPending, VisuallyHidden } from "../components/ui";
 import { Welcome } from "../components/Welcome";
-import { balancesByPerson, formatMoney, formatSigned, type PersonBalance, totals } from "../lib/balances";
-import { type DueItem, dueLabel, isOverdue, upcoming, UPCOMING_DAYS } from "../lib/reminders";
+import { balancesByPerson, formatMoney, formatSigned, type PeopleSort, type PersonBalance, sortPeopleBy, totals } from "../lib/balances";
+import { dueByPerson, type PersonDue } from "../lib/reminders";
 import { ROUTES, type Navigate } from "../routes";
 import { useIous } from "../storage/useIous";
 
@@ -17,20 +15,38 @@ function personLine(p: PersonBalance) {
   return `${who} · ${p.openCount} open`;
 }
 
-function PersonRows({ people, navigate }: { people: PersonBalance[]; navigate: Navigate }) {
+/** "Overdue" (red) or "Due soon" (amber edge, dark text for contrast), from the person's reminder and payment dates. */
+function DueBadge({ due }: { due?: PersonDue }) {
+  if (due?.state === "overdue") return <Badge variant="danger">Overdue</Badge>;
+  if (due?.state === "soon")
+    return (
+      <Badge variant="warning" className="text-ink!">
+        Due soon
+      </Badge>
+    );
+  return null;
+}
+
+function PersonRows({ people, due, navigate }: { people: PersonBalance[]; due: Map<string, PersonDue>; navigate: Navigate }) {
   return (
     <ul className="flex flex-col gap-2">
       {people.map((p) => (
-        // flex-wrap lets the balance drop below the name on a narrow phone at large text, instead of scrolling sideways.
+        // flex-wrap lets the balance drop below the name on a narrow phone at large text, instead of scrolling
+        // sideways; the 7rem basis on the name makes it wrap rather than squeezing the name to a letter.
         <li
           key={p.id}
-          className="rounded-lg border border-line bg-card shadow-sm [&>button]:flex-wrap [&>button]:rounded-lg [&>button]:border-b-0 [&>button]:px-3 [&>button]:py-3"
+          className="rounded-lg border border-line bg-card shadow-sm [&>button]:flex-wrap [&>button]:rounded-lg [&>button]:border-b-0 [&>button]:px-3 [&>button]:py-3 [&>button>.flex-1]:basis-28"
         >
           <ListRow
             icon={<Initials name={p.name} balance={p.balance} />}
             title={p.name}
             subtitle={personLine(p)}
-            trailing={<span className={`font-bold ${balanceTone(p.balance)}`}>{formatSigned(p.balance)}</span>}
+            trailing={
+              <span className="flex flex-col items-end gap-1">
+                <span className={`font-bold ${balanceTone(p.balance)}`}>{formatSigned(p.balance)}</span>
+                <DueBadge due={due.get(p.id)} />
+              </span>
+            }
             onClick={() => navigate(ROUTES.person(p.id))}
           />
         </li>
@@ -39,85 +55,25 @@ function PersonRows({ people, navigate }: { people: PersonBalance[]; navigate: N
   );
 }
 
-/** "Sam Lee pays you $88.85" or "Pay Sam Lee $50.00": what is due, from the user's side. */
-function dueTitle(item: DueItem) {
-  const money = formatMoney(item.cents / 100);
-  return item.direction === "owesMe" ? `${item.personName} pays you ${money}` : `Pay ${item.personName} ${money}`;
+/** The people list's order, remembered on this device. */
+const SORT_KEY = "payback:people-sort";
+const SORTS: { value: PeopleSort; label: string }[] = [
+  { value: "owed", label: "Most owed" },
+  { value: "name", label: "Name" },
+  { value: "urgent", label: "Most urgent" },
+];
+function readSort(): PeopleSort {
+  try {
+    const saved = localStorage.getItem(SORT_KEY);
+    return SORTS.some((s) => s.value === saved) ? (saved as PeopleSort) : "owed";
+  } catch {
+    return "owed";
+  }
 }
 
-/** How many Due soon rows show before "See all". */
-const DUE_SOON_ROWS = 3;
-
-/**
- * Payments and reminders that are overdue or due within the week, each a
- * large link to its Loan page. Not shown at all when nothing is due. Worked out
- * on this device each time Home opens: no sign-in or push messages involved.
- */
-function DueSoon({ items, now, navigate }: { items: DueItem[]; now: Date; navigate: Navigate }) {
-  const [showAll, setShowAll] = useState(false);
-  if (items.length === 0) return null;
-  const shown = showAll ? items : items.slice(0, DUE_SOON_ROWS);
-  return (
-    <section aria-labelledby="due-soon-title" className="mb-4 rounded-lg border border-line bg-card p-4 shadow-sm sm:p-5">
-      <h2 id="due-soon-title" className="text-lg font-semibold text-ink-strong">
-        Due soon
-      </h2>
-      <p className="text-sm text-muted">Payments due in the next {UPCOMING_DAYS} days, and any that are overdue.</p>
-      <ul id="due-soon-list" className="mt-3 flex flex-col gap-2">
-        {shown.map((item) => {
-          const late = isOverdue(item.date, item.time, now);
-          const href = ROUTES.loan(item.iouId);
-          const what = item.kind === "payment" ? `Payment ${item.number} of ${item.of}` : "Reminder";
-          return (
-            <li key={`${item.iouId}-${item.number ?? "reminder"}`}>
-              {/* The whole row is one link, so it's an easy target on a phone. */}
-              <a
-                href={href}
-                onClick={(e) => {
-                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-                  e.preventDefault();
-                  navigate(href);
-                }}
-                className={`flex min-h-16 items-center gap-3 rounded-lg border bg-paper px-3 py-3 text-ink hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${late ? "border-danger" : "border-line"}`}
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block font-semibold [overflow-wrap:anywhere]">{dueTitle(item)}</span>
-                  <span className="block text-sm text-muted [overflow-wrap:anywhere]">
-                    {what} · {item.label}
-                  </span>
-                  {/* "Overdue" is written out, so it doesn't rely on the red alone. */}
-                  <span className={`block text-sm font-semibold ${late ? "text-danger" : "text-ink"}`}>{dueLabel(item.date, item.time, now)}</span>
-                </span>
-                <span aria-hidden="true" className="shrink-0 text-xl text-muted">
-                  →
-                </span>
-              </a>
-            </li>
-          );
-        })}
-      </ul>
-      {items.length > DUE_SOON_ROWS && (
-        // One button whose label flips, so keyboard focus stays on it.
-        <ActionButton className="mt-3" aria-expanded={showAll} aria-controls="due-soon-list" onClick={() => setShowAll((v) => !v)}>
-          {showAll ? "Show fewer" : `See all (${items.length})`}
-        </ActionButton>
-      )}
-      <div className="mt-4 flex flex-col gap-2 border-t border-line pt-3">
-        <p className="text-sm font-semibold text-ink">Want phone notifications?</p>
-        <RemindersControl variant="card" />
-        {showCalendarOptions() && (
-          <div className="flex flex-wrap items-center gap-x-2">
-            <span id="due-soon-calendar" className="text-sm text-muted">
-              Or add these dates to your calendar.
-              <IosCalendarHelp />
-            </span>
-            <AddToCalendarButton items={items} filename="payback-due-soon.ics" describedBy="due-soon-calendar" />
-          </div>
-        )}
-      </div>
-    </section>
-  );
-}
+/** "I lent" (green, up arrow: money out) and "I borrowed" (red, down arrow: money in). They stack when there's no room, so Huge text wraps instead of breaking. */
+const ADD_BUTTON =
+  "inline-flex min-h-12 grow basis-40 items-center justify-center gap-2 rounded-sm border px-4 py-2 text-center font-semibold [overflow-wrap:normal] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 /** The top bar already shows the name and icon; keep the h1 for screen readers and Shell's focus-on-navigate. */
 function HomeHeader() {
@@ -131,7 +87,15 @@ function HomeHeader() {
 export function HomePage({ navigate }: { navigate: Navigate }) {
   // Read fresh on every visit to Home; totals are always derived, never stored.
   const { state, retry } = useIous();
-  const toast = useToast();
+  const [sort, setSort] = useState<PeopleSort>(readSort);
+  const chooseSort = (next: PeopleSort) => {
+    setSort(next);
+    try {
+      localStorage.setItem(SORT_KEY, next);
+    } catch {
+      // Storage blocked: the choice lasts until the page is closed.
+    }
+  };
 
   if (state.status !== "ready") {
     return (
@@ -155,25 +119,16 @@ export function HomePage({ navigate }: { navigate: Navigate }) {
   }
 
   const { owedToMe, iOwe, net } = totals(ious);
-  const people = balancesByPerson(ious, saved);
-  // Biggest open balance first (balancesByPerson's order); people with nothing open go in a collapsed section.
+  // Worked out fresh each time Home opens, from each IOU's reminder or payment dates and time.
+  const due = dueByPerson(ious, new Date());
+  const people = sortPeopleBy(balancesByPerson(ious, saved), sort, due);
+  // People with nothing open go in a collapsed section.
   const open = people.filter((p) => p.openCount > 0);
   const settled = people.filter((p) => p.openCount === 0);
-  const now = new Date();
-  const due = upcoming(ious, saved, now);
-
-  // People are sorted by biggest open balance, so the first unsettled one is the most pressing.
-  const settleUp = () => {
-    const next = people.find((p) => p.balance !== 0);
-    if (next) navigate(ROUTES.person(next.id));
-    else toast.show("Everything's settled. Nobody owes anything.", { variant: "success" });
-  };
 
   return (
     <>
       <HomeHeader />
-
-      <DueSoon items={due} now={now} navigate={navigate} />
 
       <section aria-labelledby="net-label" className="rounded-lg border border-line bg-card p-5 shadow-sm">
         <h2 id="net-label" className="text-lg font-semibold text-muted">
@@ -190,21 +145,37 @@ export function HomePage({ navigate }: { navigate: Navigate }) {
         </div>
       </section>
 
-      <div className="mt-4 grid grid-cols-3 gap-2 sm:gap-3">
-        <NavButton variant="primary" className="w-full px-2! text-center [overflow-wrap:normal] max-[359px]:text-sm" href={`${ROUTES.addIou}?direction=owesMe`} onNavigate={navigate}>
+      <div className="mt-4 flex flex-wrap gap-2 sm:gap-3">
+        <AddLink href={`${ROUTES.addIou}?direction=owesMe`} navigate={navigate} tone="border-success bg-success-soft text-success hover:bg-paper" arrow="↑">
           I lent
-        </NavButton>
-        <NavButton variant="primary" className="w-full px-2! text-center [overflow-wrap:normal] max-[359px]:text-sm" href={`${ROUTES.addIou}?direction=iOwe`} onNavigate={navigate}>
+        </AddLink>
+        <AddLink href={`${ROUTES.addIou}?direction=iOwe`} navigate={navigate} tone="border-danger bg-danger-soft text-danger hover:bg-paper" arrow="↓">
           I borrowed
-        </NavButton>
-        <ActionButton className="w-full px-2! text-center [overflow-wrap:normal] max-[359px]:text-sm" onClick={settleUp}>
-          Settle up
-        </ActionButton>
+        </AddLink>
       </div>
 
-      <h2 className="mt-8 mb-3 text-lg font-semibold text-ink-strong">People</h2>
+      <div className="mt-8 mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h2 className="text-lg font-semibold text-ink-strong">People</h2>
+        <div className="flex items-center gap-2">
+          <label htmlFor="people-sort" className="text-sm text-muted">
+            Sort
+          </label>
+          <select
+            id="people-sort"
+            value={sort}
+            onChange={(e) => chooseSort(e.target.value as PeopleSort)}
+            className="min-h-11 w-auto! rounded-sm border border-line-strong bg-paper px-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+          >
+            {SORTS.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
       {open.length > 0 ? (
-        <PersonRows people={open} navigate={navigate} />
+        <PersonRows people={open} due={due} navigate={navigate} />
       ) : (
         <p className="rounded-lg border border-line bg-card p-4 text-muted">Nobody has anything open right now.</p>
       )}
@@ -220,10 +191,30 @@ export function HomePage({ navigate }: { navigate: Navigate }) {
             </h2>
           </summary>
           <div className="mt-3">
-            <PersonRows people={settled} navigate={navigate} />
+            <PersonRows people={settled} due={due} navigate={navigate} />
           </div>
         </details>
       )}
     </>
+  );
+}
+
+/** A large tinted link to Add an IOU, preset to one direction. */
+function AddLink({ href, navigate, tone, arrow, children }: { href: string; navigate: Navigate; tone: string; arrow: string; children: string }) {
+  return (
+    <a
+      href={href}
+      onClick={(e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+        e.preventDefault();
+        navigate(href);
+      }}
+      className={`${ADD_BUTTON} ${tone}`}
+    >
+      <span aria-hidden="true" className="text-lg leading-none">
+        {arrow}
+      </span>
+      {children}
+    </a>
   );
 }

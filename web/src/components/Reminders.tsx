@@ -30,12 +30,12 @@ function useReminderStatus() {
 }
 
 /**
- * "Turn on reminders", and everything around it: the sign-in it needs, iPhone's
- * Home Screen rule, blocked notifications, and (in Settings) the status with
- * "Turn off reminders". Sign-in is only ever asked for here; the rest of
+ * Settings' "Turn on reminders", and everything around it: the sign-in it needs,
+ * iPhone's Home Screen rule, blocked notifications, the status, and "Turn off
+ * reminders". Sign-in is only ever asked for here; the rest of
  * PayBack works without it.
  */
-export function RemindersControl({ variant }: { variant: "card" | "settings" }) {
+export function RemindersControl() {
   const status = useReminderStatus();
   const toast = useToast();
   const [asking, setAsking] = useState(false);
@@ -96,7 +96,7 @@ export function RemindersControl({ variant }: { variant: "card" | "settings" }) 
           </span>
           Reminders are on. You'll get a notification at each payment's time.
         </p>
-        {variant === "settings" && syncFailed() && (
+        {syncFailed() && (
           <p className="text-sm text-danger">
             The last update didn't reach FreeAppStore, so a reminder may be out of date.{" "}
             <button type="button" onClick={() => void syncReminders()} className="cursor-pointer font-semibold underline">
@@ -104,11 +104,9 @@ export function RemindersControl({ variant }: { variant: "card" | "settings" }) 
             </button>
           </p>
         )}
-        {variant === "settings" && (
-          <div>
-            <ActionButton onClick={() => void turnOff()}>Turn off reminders</ActionButton>
-          </div>
-        )}
+        <div>
+          <ActionButton onClick={() => void turnOff()}>Turn off reminders</ActionButton>
+        </div>
       </>
     );
   } else if (status.kind === "signed-out" && (asking || signInPending())) {
@@ -139,11 +137,9 @@ export function RemindersControl({ variant }: { variant: "card" | "settings" }) 
 
   return (
     <div className="flex flex-col gap-2">
-      {variant === "settings" && (
-        <p className="font-semibold text-ink">
-          Status: <span className={status.kind === "on" ? "text-accent-deep" : "text-muted"}>{status.kind === "on" ? "On" : "Off"}</span>
-        </p>
-      )}
+      <p className="font-semibold text-ink">
+        Status: <span className={status.kind === "on" ? "text-accent-deep" : "text-muted"}>{status.kind === "on" ? "On" : "Off"}</span>
+      </p>
       {body}
       {problemText}
     </div>

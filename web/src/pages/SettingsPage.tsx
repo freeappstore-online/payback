@@ -175,7 +175,7 @@ export function SettingsPage() {
             Your IOUs stay on this device; FreeAppStore keeps only the times of your next 20 due dates, under your account,
             until you turn reminders off.
           </p>
-          <RemindersControl variant="settings" />
+          <RemindersControl />
         </section>
         <DataAction
           title="Export backup"

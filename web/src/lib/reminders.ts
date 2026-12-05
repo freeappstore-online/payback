@@ -110,3 +110,34 @@ export function withRemindAt(iou: Iou, remindAt: string | undefined): Iou {
   const { remindAt: _old, ...rest } = iou;
   return remindAt && (iou.remindOn || iou.interest) ? { ...rest, remindAt } : rest;
 }
+
+/** "overdue" once a date and time have passed; "soon" when due within the next 7 days (7 × 24 hours) from now. */
+export type DueState = "overdue" | "soon";
+
+export interface PersonDue {
+  /** The most pressing state across this person's open IOUs, if any. */
+  state?: DueState;
+  /** When their earliest unpaid due date falls (overdue ones count), for "Most urgent". */
+  nextAt?: number;
+}
+
+/**
+ * For each person, whether anything of theirs is overdue or due soon, from
+ * each IOU's reminder date or unpaid payment dates at that IOU's time.
+ * People with nothing due aren't in the map.
+ */
+export function dueByPerson(ious: Iou[], now: Date, days = UPCOMING_DAYS): Map<string, PersonDue> {
+  const until = now.getTime() + days * 24 * 60 * 60 * 1000;
+  const result = new Map<string, PersonDue>();
+  for (const iou of ious) {
+    for (const item of dueDates(iou, "")) {
+      const at = dueAt(item.date, item.time).getTime();
+      const entry = result.get(iou.personId) ?? {};
+      entry.nextAt = Math.min(entry.nextAt ?? Infinity, at);
+      if (isOverdue(item.date, item.time, now)) entry.state = "overdue";
+      else if (at <= until && entry.state !== "overdue") entry.state = "soon";
+      result.set(iou.personId, entry);
+    }
+  }
+  return result;
+}
