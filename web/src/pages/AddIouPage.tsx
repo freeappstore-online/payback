@@ -1,6 +1,5 @@
 import { PageHeader, useDocumentTitle, useToast } from "@freeappstore/sdk/ui";
 import { type IouDraft, IouForm, sameAmount } from "../components/IouForm";
-import { DEFAULT_REMIND_AT } from "../types/iou";
 import { IousPending, NavButton } from "../components/ui";
 import { formatMoney, todayIso } from "../lib/balances";
 import { ROUTES, type Navigate } from "../routes";
@@ -15,7 +14,7 @@ export const emptyDraft = (): IouDraft => ({
   date: todayIso(),
   direction: "owesMe",
   remindOn: "",
-  remindAt: DEFAULT_REMIND_AT,
+  remindAt: "",
   details: "",
   ...sameAmount,
 });

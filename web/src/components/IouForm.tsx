@@ -1,5 +1,5 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
-import { formatMoney } from "../lib/balances";
+import { formatMoney, formatTime } from "../lib/balances";
 import { cleanName, findByName, personLabel, sortPeople } from "../lib/people";
 import { addMonths, amountProblem, checkPlan, isIsoDate, isTime, PLAN_LIMITS, planSummary, previewMissing, previewPrompt } from "../lib/repayments";
 import type { IouFields } from "../storage/ious";
@@ -20,7 +20,7 @@ export interface IouDraft {
   direction: IouDirection;
   /** ISO date for "Remind me on", or "" for none. Only used without a plan. */
   remindOn: string;
-  /** Local "HH:MM" for the reminder or every payment date; "" means 9:00 AM. */
+  /** Local "HH:MM" for the reminder or every payment date. Starts blank; blank means 9:00 AM. */
   remindAt: string;
   /** The "How will they pay back?" choice. */
   repay: RepayMode;
@@ -51,7 +51,8 @@ export const draftFromIou = (iou: Iou): IouDraft => ({
   date: iou.date,
   direction: iou.direction,
   remindOn: iou.remindOn ?? "",
-  remindAt: iou.remindAt ?? DEFAULT_REMIND_AT,
+  // 9:00 AM is what blank means, so it opens blank (older saves stored it explicitly).
+  remindAt: iou.remindAt && iou.remindAt !== DEFAULT_REMIND_AT ? iou.remindAt : "",
   details: iou.details ?? "",
   // A plan opens as "By instalments", a different repayment amount as "A different amount".
   ...(iou.interest
@@ -165,6 +166,13 @@ export function IouForm({
   };
   // Blocks a second Enter or click from saving twice.
   const saving = useRef(false);
+  // The time stays as "at 9:00 AM · Change time" until asked for, unless one was chosen.
+  const [timeOpen, setTimeOpen] = useState(draft.remindAt !== "");
+  const focusTime = useRef(false);
+  useEffect(() => {
+    if (timeOpen && focusTime.current) refs.remindAt.current?.focus();
+    focusTime.current = false;
+  });
   // The note box stays closed until asked for, unless there's already a note.
   const [noteOpen, setNoteOpen] = useState(draft.details !== "");
   const focusNote = useRef(false);
@@ -218,8 +226,8 @@ export function IouForm({
         interest: draft.repay === "plan" ? checkPlan(draft).plan : undefined,
         // A plan's payment dates are its reminders, so a typed reminder is dropped with one.
         remindOn: draft.repay !== "plan" && draft.remindOn ? draft.remindOn : undefined,
-        // Kept only with a reminder date or a plan (see withRemindAt).
-        remindAt: draft.remindAt || DEFAULT_REMIND_AT,
+        // Blank saves no time, which means 9:00 AM. Kept only with a reminder date or a plan (see withRemindAt).
+        remindAt: draft.remindAt || undefined,
         repayAmount: draft.repay === "different" ? money(draft.repayAmount) : undefined,
         details: draft.details.trim() || undefined,
       });
@@ -247,24 +255,50 @@ export function IouForm({
   const diff = draft.repay === "different" ? difference(draft) : undefined;
   const they = draft.direction === "owesMe" ? "they" : "you";
 
-  // One time per IOU, for its reminder date or all its payment dates. Blank means 9:00 AM.
-  const timeField = (hint: string) => (
-    <div>
-      <label htmlFor="remindAt" className="mb-1 block font-semibold text-ink">
-        Time <span className="font-normal text-muted">(optional)</span>
-      </label>
-      <input
-        ref={refs.remindAt}
-        id="remindAt"
-        type="time"
-        value={draft.remindAt}
-        onChange={(e) => set("remindAt", e.target.value)}
-        className={inputClass}
-        {...described("remindAt", hint)}
-      />
-      {errorText("remindAt")}
-    </div>
-  );
+  // One time per IOU, for its reminder date or all its payment dates. Until a
+  // time is chosen it reads "Reminder at 9:00 AM · Change time" instead of an
+  // empty time box, which some browsers fill with a greyed-out current time.
+  const timeField = (kind: "reminder" | "payments") => {
+    const defaultTime = formatTime(DEFAULT_REMIND_AT);
+    if (!timeOpen) {
+      return (
+        <p className="self-end text-sm text-muted">
+          {kind === "reminder" ? "Reminder" : "Payments are due"} at {defaultTime} ·{" "}
+          <button
+            type="button"
+            onClick={() => {
+              focusTime.current = true;
+              setDraft((d) => ({ ...d, remindAt: DEFAULT_REMIND_AT }));
+              setTimeOpen(true);
+            }}
+            className="inline-flex min-h-11 cursor-pointer items-center rounded-sm font-semibold text-accent-deep underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            Change time
+          </button>
+        </p>
+      );
+    }
+    return (
+      <div>
+        <label htmlFor="remindAt" className="mb-1 block font-semibold text-ink">
+          Time
+        </label>
+        <input
+          ref={refs.remindAt}
+          id="remindAt"
+          type="time"
+          value={draft.remindAt}
+          onChange={(e) => set("remindAt", e.target.value)}
+          className={inputClass}
+          {...described("remindAt", "remindAt-hint")}
+        />
+        <p id="remindAt-hint" className="mt-1 text-sm text-muted">
+          {kind === "payments" ? "For every payment date. " : ""}Clear it to use {defaultTime}.
+        </p>
+        {errorText("remindAt")}
+      </div>
+    );
+  };
 
   const errorText = (key: Field) =>
     errors[key] && (
@@ -548,11 +582,8 @@ export function IouForm({
                 />
                 {errorText("firstPayment")}
               </div>
-              {timeField("plan-time-hint")}
+              {timeField("payments")}
             </div>
-            <p id="plan-time-hint" className="-mt-2 text-sm text-muted">
-              The time applies to every payment date, on this device's clock.
-            </p>
 
             {paidPayments > 0 && (
               <p role="note" className="rounded-sm border border-warning bg-warning-soft p-3 text-sm text-ink">
@@ -594,8 +625,9 @@ export function IouForm({
 
       {draft.repay !== "plan" && (
         <div>
-          {/* minmax(0, …) columns and min-w-0 let the fields shrink below a date or time box's natural width (iPhone, large text). */}
-          <div className="grid grid-cols-1 gap-4 *:min-w-0 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          {/* minmax(0, …) columns and min-w-0 let the fields shrink below a date or time box's natural width (iPhone, large text).
+              The time only appears once there's a date to remind on. */}
+          <div className={`grid grid-cols-1 gap-4 *:min-w-0 ${draft.remindOn ? "sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : ""}`}>
             <div>
               <label htmlFor="remindOn" className="mb-1 block font-semibold text-ink">
                 Remind me on <span className="font-normal text-muted">(optional)</span>
@@ -609,13 +641,13 @@ export function IouForm({
                 className={inputClass}
                 {...described("remindOn", "remindOn-hint")}
               />
+              <p id="remindOn-hint" className="mt-1 text-sm text-muted">
+                Shows as Due soon on Home in the week before.
+              </p>
               {errorText("remindOn")}
             </div>
-            {timeField("remindOn-hint")}
+            {draft.remindOn && timeField("reminder")}
           </div>
-          <p id="remindOn-hint" className="mt-1 text-sm text-muted">
-            Shows under Due soon on Home from a week before, at this time on this device, and can be added to your calendar.
-          </p>
         </div>
       )}
 
