@@ -597,9 +597,26 @@ export function IouForm({
           {/* minmax(0, …) columns and min-w-0 let the fields shrink below a date or time box's natural width (iPhone, large text). */}
           <div className="grid grid-cols-1 gap-4 *:min-w-0 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <div>
-              <label htmlFor="remindOn" className="mb-1 block font-semibold text-ink">
-                Remind me on <span className="font-normal text-muted">(optional)</span>
-              </label>
+              {/* "Clear" appears only once a date is set, so a date picked by mistake can be undone. */}
+              <div className="mb-1 flex items-baseline justify-between gap-2">
+                <label htmlFor="remindOn" className="font-semibold text-ink">
+                  Remind me on <span className="font-normal text-muted">(optional)</span>
+                </label>
+                {draft.remindOn && (
+                  <button
+                    type="button"
+                    aria-label="Clear reminder date"
+                    onClick={() => {
+                      set("remindOn", "");
+                      refs.remindOn.current?.focus();
+                    }}
+                    // -my-3 keeps a 44px tap target without making the label row taller.
+                    className="-my-3 inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-sm px-1 text-sm font-semibold text-accent-deep underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
               <input
                 ref={refs.remindOn}
                 id="remindOn"
