@@ -1,7 +1,7 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { formatMoney } from "../lib/balances";
 import { cleanName, findByName, personLabel, sortPeople } from "../lib/people";
-import { addMonths, checkPlan, isIsoDate, isTime, PLAN_LIMITS, planSummary } from "../lib/repayments";
+import { addMonths, amountProblem, checkPlan, isIsoDate, isTime, PLAN_LIMITS, planSummary, previewMissing, previewPrompt } from "../lib/repayments";
 import type { IouFields } from "../storage/ious";
 import { DEFAULT_REMIND_AT, type Iou, type IouDirection, NOTE_MAX, type Person } from "../types/iou";
 
@@ -53,7 +53,7 @@ export const draftFromIou = (iou: Iou): IouDraft => ({
   remindOn: iou.remindOn ?? "",
   remindAt: iou.remindAt ?? DEFAULT_REMIND_AT,
   details: iou.details ?? "",
-  // A plan opens as "Monthly with interest", a different repayment amount as "A different amount".
+  // A plan opens as "By instalments", a different repayment amount as "A different amount".
   ...(iou.interest
     ? { ...sameAmount, repay: "plan", rate: String(iou.interest.annualRate), months: String(iou.interest.months), firstPayment: iou.interest.firstPaymentDate }
     : iou.repayAmount !== undefined
@@ -78,15 +78,14 @@ function validate(d: IouDraft, people: Person[]): Errors {
     errors.person = "Choose who this IOU is with.";
   }
   const amount = parseAmount(d.amount);
-  if (!d.amount.trim() || !Number.isFinite(amount)) errors.amount = "Enter an amount, like 12.50.";
-  else if (amount <= 0) errors.amount = "The amount must be more than 0.";
+  const amountError = amountProblem(d.amount, "amount");
+  if (amountError) errors.amount = amountError;
   if (!d.date) errors.date = "Pick a date.";
   else if (!isIsoDate(d.date)) errors.date = "Enter a real date, like 2026-11-25.";
   if (d.details.length > NOTE_MAX) errors.details = `Keep the note to ${NOTE_MAX} characters or fewer.`;
   if (d.repay === "different") {
-    const back = parseAmount(d.repayAmount);
-    if (!d.repayAmount.trim() || !Number.isFinite(back)) errors.repayAmount = "Enter what will be paid back, like 120.";
-    else if (back <= 0) errors.repayAmount = "What's paid back must be more than 0.";
+    const backError = amountProblem(d.repayAmount, "repay");
+    if (backError) errors.repayAmount = backError;
   }
   if (d.repay !== "plan" && d.remindOn && !isIsoDate(d.remindOn)) errors.remindOn = "Enter a real date, like 2026-12-01, or leave it blank.";
   if (d.remindAt && !isTime(d.remindAt)) errors.remindAt = "Enter a time like 9:00 AM, or leave it blank for 9:00 AM.";
@@ -185,6 +184,18 @@ export function IouForm({
     if (field in errors) setErrors((e) => ({ ...e, [field]: undefined, ...(key === "personId" ? { newPerson: undefined } : {}) }));
   };
 
+  // Amounts are checked as they're typed and when the field is left, not only on Save.
+  // While typing, a problem shows once the field was left before or the value is clearly
+  // wrong (like 0), so a half-typed amount isn't flagged; leaving it empty is flagged.
+  const touched = useRef<Set<"amount" | "repayAmount">>(new Set());
+  const checkAmount = (key: "amount" | "repayAmount", value: string, leaving: boolean) => {
+    if (leaving) touched.current.add(key);
+    const problem = amountProblem(value, key === "amount" ? "amount" : "repay");
+    const typedZeroOrLess = value.trim() !== "" && problem !== undefined && Number.isFinite(Number(value.trim().replace(",", ".")));
+    const show = problem && (leaving || touched.current.has(key) || typedZeroOrLess) ? problem : undefined;
+    setErrors((e) => ({ ...e, [key]: show }));
+  };
+
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (saving.current) return;
@@ -232,6 +243,7 @@ export function IouForm({
     setErrors((e) => ({ ...e, repayAmount: undefined, rate: undefined, months: undefined, firstPayment: undefined, remindOn: undefined, remindAt: undefined }));
   };
   const amounts = draft.repay === "plan" ? preview(draft) : undefined;
+  const missing = draft.repay === "plan" ? previewMissing(draft) : [];
   const diff = draft.repay === "different" ? difference(draft) : undefined;
   const they = draft.direction === "owesMe" ? "they" : "you";
 
@@ -348,7 +360,11 @@ export function IouForm({
             autoComplete="off"
             placeholder="0.00"
             value={draft.amount}
-            onChange={(e) => set("amount", e.target.value)}
+            onChange={(e) => {
+              set("amount", e.target.value);
+              checkAmount("amount", e.target.value, false);
+            }}
+            onBlur={(e) => checkAmount("amount", e.target.value, true)}
             className={inputClass}
             {...described("amount")}
           />
@@ -356,7 +372,7 @@ export function IouForm({
         </div>
         <div>
           <label htmlFor="date" className="mb-1 block font-semibold text-ink">
-            Date
+            {draft.direction === "owesMe" ? "Date lent" : "Date borrowed"}
           </label>
           <input
             ref={refs.date}
@@ -427,7 +443,7 @@ export function IouForm({
             [
               ["same", "Same amount"],
               ["different", "A different amount"],
-              ["plan", "Monthly with interest"],
+              ["plan", "By instalments"],
             ] as const
           ).map(([value, label]) => (
             <label
@@ -459,7 +475,11 @@ export function IouForm({
               autoComplete="off"
               placeholder="0.00"
               value={draft.repayAmount}
-              onChange={(e) => set("repayAmount", e.target.value)}
+              onChange={(e) => {
+                set("repayAmount", e.target.value);
+                checkAmount("repayAmount", e.target.value, false);
+              }}
+              onBlur={(e) => checkAmount("repayAmount", e.target.value, true)}
               className={inputClass}
               {...described("repayAmount", "repay-diff")}
             />
@@ -483,14 +503,13 @@ export function IouForm({
                   id="rate"
                   inputMode="decimal"
                   autoComplete="off"
-                  placeholder="e.g. 5"
                   value={draft.rate}
                   onChange={(e) => set("rate", e.target.value)}
                   className={inputClass}
                   {...described("rate", "rate-hint")}
                 />
                 <p id="rate-hint" className="mt-1 text-sm text-muted">
-                  {PLAN_LIMITS.minRate} to {PLAN_LIMITS.maxRate}. Use 0 for no interest.
+                  Enter 0 for no interest (up to {PLAN_LIMITS.maxRate}%).
                 </p>
                 {errorText("rate")}
               </div>
@@ -553,15 +572,19 @@ export function IouForm({
                   <dl className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
                     <PreviewItem term="Monthly payment">
                       {formatMoney(amounts.monthly)}
+                      {/* Only when rounding makes the final payment differ from the rest. */}
                       {amounts.lastPayment !== undefined && (
-                        <span className="block text-sm font-normal text-muted">Last payment {formatMoney(amounts.lastPayment)}</span>
+                        <span className="block text-sm font-normal text-muted">Final payment {formatMoney(amounts.lastPayment)}</span>
                       )}
                     </PreviewItem>
-                    <PreviewItem term="Total interest">{formatMoney(amounts.totalInterest)}</PreviewItem>
+                    {/* Nothing to show at 0%. */}
+                    {amounts.totalInterest > 0 && <PreviewItem term="Total interest">{formatMoney(amounts.totalInterest)}</PreviewItem>}
                     <PreviewItem term="Total to repay">{formatMoney(amounts.total)}</PreviewItem>
                   </dl>
                 ) : (
-                  <p className="mt-1 text-sm text-muted">Fill in the amount, rate, months and first payment date to see the payments.</p>
+                  <p className="mt-1 text-sm text-muted">
+                    {missing.length > 0 ? previewPrompt(missing) : "That would be less than 1 cent a month. Use fewer months to see the repayments."}
+                  </p>
                 )}
               </div>
             </section>

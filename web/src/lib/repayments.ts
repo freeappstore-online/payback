@@ -108,7 +108,7 @@ export function checkPlan(input: { rate: string; months: string; firstPayment: s
   const errors: PlanErrors = {};
   const rateText = input.rate.trim().replace(",", ".");
   const rate = Number(rateText);
-  if (!rateText || !Number.isFinite(rate)) errors.rate = "Enter an annual interest rate, like 5 or 0.";
+  if (!rateText || !Number.isFinite(rate)) errors.rate = "Enter an interest rate. Enter 0 for no interest.";
   else if (rate < PLAN_LIMITS.minRate || rate > PLAN_LIMITS.maxRate) errors.rate = "The interest rate must be from 0 to 100%.";
 
   const monthsText = input.months.trim();
@@ -122,6 +122,37 @@ export function checkPlan(input: { rate: string; months: string; firstPayment: s
 
   if (errors.rate || errors.months || errors.firstPayment) return { errors };
   return { plan: { annualRate: rate, months, firstPaymentDate: input.firstPayment }, errors };
+}
+
+/**
+ * What's wrong with a typed amount, or undefined if it's fine. Shown as soon as
+ * it's known (while typing a 0, or on leaving an empty field), not only on Save.
+ */
+export function amountProblem(text: string, what: "amount" | "repay"): string | undefined {
+  const n = Number(text.trim().replace(",", "."));
+  if (!text.trim() || !Number.isFinite(n)) return what === "amount" ? "Enter an amount, like 12.50." : "Enter what will be paid back, like 120.";
+  if (n <= 0) return what === "amount" ? "The amount must be more than 0." : "What's paid back must be more than 0.";
+  return undefined;
+}
+
+/**
+ * What still has to be filled in (or fixed) before the instalment preview can
+ * show, in the order the form asks for it. Empty when the preview can show.
+ */
+export function previewMissing(input: { amount: string; rate: string; months: string; firstPayment: string }): string[] {
+  const { errors } = checkPlan(input);
+  const missing: string[] = [];
+  if (amountProblem(input.amount, "amount")) missing.push("an amount");
+  if (errors.rate) missing.push("an interest rate");
+  if (errors.months) missing.push("number of months");
+  if (errors.firstPayment) missing.push("a first payment date");
+  return missing;
+}
+
+/** "Enter an amount and number of months to see the repayments." */
+export function previewPrompt(missing: string[]): string {
+  const list = missing.length < 2 ? missing.join("") : `${missing.slice(0, -1).join(", ")} and ${missing.at(-1)}`;
+  return `Enter ${list} to see the repayments.`;
 }
 
 /** A saved plan is in range and well formed. Payments recorded as paid point at real, distinct payments. */

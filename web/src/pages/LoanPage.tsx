@@ -184,7 +184,7 @@ export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigat
           </Detail>
           <Detail term="Amount">{formatMoney(iou.amount)}</Detail>
           <Detail term="What it was for">{iou.note || <span className="text-muted">Nothing noted</span>}</Detail>
-          <Detail term="Date">{formatDate(iou.date)}</Detail>
+          <Detail term={iou.direction === "owesMe" ? "Date lent" : "Date borrowed"}>{formatDate(iou.date)}</Detail>
           <Detail term="Who owes whom">{iou.direction === "owesMe" ? "They owe me" : "I owe them"}</Detail>
           {!plan && iou.remindOn && !iou.paid && (
             <Detail term="Remind me on">
