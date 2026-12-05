@@ -251,7 +251,7 @@ export function IouForm({
   const timeField = (hint: string) => (
     <div>
       <label htmlFor="remindAt" className="mb-1 block font-semibold text-ink">
-        Time <span className="font-normal text-muted">(optional)</span>
+        Time
       </label>
       <input
         ref={refs.remindAt}
