@@ -1,9 +1,9 @@
-import { DEFAULT_REMIND_AT, type Iou, type Person } from "../types/iou";
-import { formatTime, iouLabel, personOf } from "./balances";
-import { addDays, buildSchedule, totalCents } from "./repayments";
+import { DEFAULT_REMIND_AT, type Iou } from "../types/iou";
+import { iouLabel } from "./balances";
+import { buildSchedule, totalCents } from "./repayments";
 
-/** How far ahead Home's Due soon card looks. */
-export const UPCOMING_DAYS = 7;
+/** How far ahead something counts as "Due soon" on Home's person rows. */
+export const DUE_SOON_DAYS = 7;
 
 /** One date something is due on an open IOU: a plan's payment, or a plain IOU's reminder. */
 export interface DueItem {
@@ -54,45 +54,6 @@ export function dueAt(date: string, time: string): Date {
 /** Overdue only once the date and the time have both passed. */
 export const isOverdue = (date: string, time: string, now: Date) => now.getTime() > dueAt(date, time).getTime();
 
-/** Today's date (YYYY-MM-DD) for `now`, in the device's time zone. */
-const localIso = (now: Date) => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-
-/**
- * What Home's Due soon card lists: everything overdue, and everything due from
- * now through the next `days` days, soonest first.
- */
-export function upcoming(ious: Iou[], people: Person[], now: Date, days = UPCOMING_DAYS): DueItem[] {
-  const until = addDays(localIso(now), days);
-  return ious
-    .flatMap((iou) => dueDates(iou, personOf(people, iou)?.name ?? "Unknown"))
-    .filter((item) => item.date <= until)
-    .sort(
-      (a, b) =>
-        dueAt(a.date, a.time).getTime() - dueAt(b.date, b.time).getTime() ||
-        a.personName.localeCompare(b.personName) ||
-        (a.number ?? 0) - (b.number ?? 0),
-    );
-}
-
-/** "Overdue · Nov 20, 9:00 AM", "Today, 6:30 PM", "Tomorrow, 9:00 AM" or "Wed, Dec 3, 9:00 AM" (with the year if it isn't this year). */
-export function dueLabel(date: string, time: string, now: Date): string {
-  const today = localIso(now);
-  const at = formatTime(time);
-  // The year only when it isn't this year: "Nov 27", "Dec 30, 2025".
-  const short = (d: string) =>
-    dueAt(d, time).toLocaleDateString("en-US", { month: "short", day: "numeric", ...(d.slice(0, 4) !== today.slice(0, 4) ? { year: "numeric" } : {}) });
-  if (isOverdue(date, time, now)) return `Overdue · ${date === today ? "Today" : short(date)}, ${at}`;
-  if (date === today) return `Today, ${at}`;
-  if (date === addDays(today, 1)) return `Tomorrow, ${at}`;
-  const day = dueAt(date, time).toLocaleDateString("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    ...(date.slice(0, 4) !== today.slice(0, 4) ? { year: "numeric" } : {}),
-  });
-  return `${day}, ${at}`;
-}
-
 /**
  * Set or clear a plain IOU's reminder. An IOU with a plan never keeps one: its
  * payments are its reminders. A blank date removes the field entirely.
@@ -126,7 +87,7 @@ export interface PersonDue {
  * each IOU's reminder date or unpaid payment dates at that IOU's time.
  * People with nothing due aren't in the map.
  */
-export function dueByPerson(ious: Iou[], now: Date, days = UPCOMING_DAYS): Map<string, PersonDue> {
+export function dueByPerson(ious: Iou[], now: Date, days = DUE_SOON_DAYS): Map<string, PersonDue> {
   const until = now.getTime() + days * 24 * 60 * 60 * 1000;
   const result = new Map<string, PersonDue>();
   for (const iou of ious) {

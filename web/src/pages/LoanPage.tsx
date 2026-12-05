@@ -223,7 +223,7 @@ export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigat
         </ActionButton>
       </div>
 
-      {/* Not from the iPhone Home Screen app, where reminders (Home › Due soon) do this job. */}
+      {/* Not from the iPhone Home Screen app, where phone reminders (Settings) do this job. */}
       {next && showCalendarOptions() && (
         <div className="mt-4 flex flex-col gap-1">
           <div className="flex flex-wrap gap-x-4">

@@ -3,7 +3,7 @@ import type { Iou } from "../types/iou";
 import { balancesByPerson, signedAmount, signedOutstanding, totals } from "./balances";
 import { buildIcs, googleCalendarUrl, nextDue, utcStamp } from "./calendar";
 import { isPayBackData } from "./people";
-import { dueAt, dueDates, dueLabel, isOverdue, upcoming, withRemindAt } from "./reminders";
+import { dueAt, dueByPerson, dueDates, isOverdue, withRemindAt } from "./reminders";
 import { applyPlan, outstandingCents, totalCents, withDetails, withRepayAmount } from "./repayments";
 
 const people = [
@@ -27,7 +27,7 @@ describe("a different repayment amount", () => {
     expect(signedOutstanding(borrowed)).toBe(-45);
   });
 
-  it("counts as nothing once paid, and Due soon shows it for a reminder", () => {
+  it("counts as nothing once paid, and is what a reminder's date is for", () => {
     expect(totals([iou({ repayAmount: 120, paid: true, paidDate: "2026-11-02" })]).owedToMe).toBe(0);
     expect(dueDates(iou({ repayAmount: 120, remindOn: "2026-12-01" }), "Sam")[0].cents).toBe(12000);
   });
@@ -73,21 +73,13 @@ describe("reminder times", () => {
     expect(dueDates(iou({ remindOn: "2026-11-28", remindAt: "18:30" }), "Sam")[0].time).toBe("18:30");
   });
 
-  it("read as Today, Tomorrow, a weekday, or Overdue", () => {
-    expect(dueLabel("2026-11-28", "18:30", now)).toBe("Today, 6:30 PM");
-    expect(dueLabel("2026-11-28", "08:00", now)).toBe("Overdue · Today, 8:00 AM");
-    expect(dueLabel("2026-11-29", "09:00", now)).toBe("Tomorrow, 9:00 AM");
-    expect(dueLabel("2026-12-03", "09:00", now)).toBe("Thu, Dec 3, 9:00 AM");
-    expect(dueLabel("2026-11-20", "09:00", now)).toBe("Overdue · Nov 20, 9:00 AM");
-  });
-
-  it("order Due soon by date and time", () => {
-    const items = upcoming(
+  it("make the earliest one count first for 'Most urgent'", () => {
+    const due = dueByPerson(
       [iou({ id: "late", remindOn: "2026-11-28", remindAt: "18:30" }), iou({ id: "early", remindOn: "2026-11-28", remindAt: "07:15" })],
-      people,
       now,
     );
-    expect(items.map((i) => i.iouId)).toEqual(["early", "late"]);
+    expect(due.get("p1")?.nextAt).toBe(dueAt("2026-11-28", "07:15").getTime());
+    expect(due.get("p1")?.state).toBe("overdue"); // 7:15 AM has passed by noon
   });
 
   it("are kept only with a reminder date or a plan, and must be HH:MM in saved data", () => {

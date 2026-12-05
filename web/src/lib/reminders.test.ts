@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Iou } from "../types/iou";
 import { buildIcs, escapeText, eventTitle, foldLine, icsFilename, utcStamp } from "./calendar";
 import { isPayBackData } from "./people";
-import { dueDates, upcoming, withReminder } from "./reminders";
+import { dueByPerson, dueDates, withReminder } from "./reminders";
 import { addDays, setPaymentPaid } from "./repayments";
 
 const today = "2026-11-26";
@@ -26,28 +26,30 @@ const plain = (id: string, remindOn?: string, extra: Partial<Iou> = {}): Iou => 
 // $300 at 0% over 3 months: payments due Nov 20 (overdue), Dec 20, Jan 20.
 const loan: Iou = { ...plain("loan"), personId: "p2", amount: 300, note: "Car", direction: "iOwe", interest: { annualRate: 0, months: 3, firstPaymentDate: "2026-11-20" } };
 
-describe("upcoming", () => {
-  it("lists overdue items and those due within 7 days, soonest first, and nothing later", () => {
-    const items = upcoming([plain("a", "2026-12-03"), plain("b", "2026-12-04"), plain("c", "2026-11-26"), loan], people, now);
-    expect(items.map((i) => [i.iouId, i.date])).toEqual([
-      ["loan", "2026-11-20"],
-      ["c", "2026-11-26"],
-      ["a", "2026-12-03"],
+describe("dates still due on an IOU", () => {
+  it("are each unpaid payment, or a plain IOU's reminder, with what's owed and who it's with", () => {
+    expect(dueDates(loan, "Alex").map((i) => [i.date, i.number])).toEqual([
+      ["2026-11-20", 1],
+      ["2026-12-20", 2],
+      ["2027-01-20", 3],
     ]);
-    expect(items[0]).toMatchObject({ kind: "payment", number: 1, of: 3, cents: 10000, personName: "Alex", direction: "iOwe" });
-    expect(items[1]).toMatchObject({ kind: "reminder", cents: 5000, personName: "Sam Lee", label: "Tickets" });
+    expect(dueDates(loan, "Alex")[0]).toMatchObject({ kind: "payment", number: 1, of: 3, cents: 10000, personName: "Alex", direction: "iOwe" });
+    expect(dueDates(plain("c", "2026-11-26"), "Sam Lee")).toEqual([
+      expect.objectContaining({ kind: "reminder", date: "2026-11-26", cents: 5000, personName: "Sam Lee", label: "Tickets" }),
+    ]);
   });
 
-  it("leaves out paid payments, paid IOUs and IOUs with no reminder", () => {
-    const paidFirst = setPaymentPaid(loan, 1, true, today);
-    expect(upcoming([paidFirst, plain("a"), plain("b", "2026-11-27", { paid: true, paidDate: today })], people, now)).toEqual([]);
-    // Every overdue payment is listed, not just the first.
+  it("leave out paid payments, paid IOUs and IOUs with no reminder", () => {
+    expect(dueDates(setPaymentPaid(loan, 1, true, today), "Alex").map((i) => i.number)).toEqual([2, 3]);
+    expect(dueDates(plain("a"), "Sam Lee")).toEqual([]);
+    expect(dueDates(plain("b", "2026-11-27", { paid: true, paidDate: today }), "Sam Lee")).toEqual([]);
+  });
+
+  it("count every overdue payment, so the person shows as Overdue on Home", () => {
     const late = { ...loan, interest: { ...loan.interest!, firstPaymentDate: "2026-09-01" } };
-    expect(upcoming([late], people, now).map((i) => i.number)).toEqual([1, 2, 3]);
-  });
-
-  it("is empty when nothing is due, so Home can hide the card", () => {
-    expect(upcoming([plain("a", "2027-01-01")], people, now)).toEqual([]);
+    expect(dueDates(late, "Alex").map((i) => i.number)).toEqual([1, 2, 3]);
+    expect(dueByPerson([late], now).get("p2")?.state).toBe("overdue");
+    expect(dueByPerson([plain("a", "2027-01-01")], now).get("p1")?.state).toBeUndefined();
   });
 });
 
