@@ -1,9 +1,20 @@
 import { useState } from "react";
-import { Badge, ListRow, PageHeader } from "@freeappstore/sdk/ui";
+import { Badge, ListRow, PageHeader, SearchInput } from "@freeappstore/sdk/ui";
 import { Initials, balanceTone } from "../components/person";
-import { IousPending, VisuallyHidden } from "../components/ui";
+import { ActionButton, IousPending, VisuallyHidden } from "../components/ui";
 import { Welcome } from "../components/Welcome";
-import { balancesByPerson, formatMoney, formatSigned, type PeopleSort, type PersonBalance, sortPeopleBy, totals } from "../lib/balances";
+import {
+  balancesByPerson,
+  formatMoney,
+  formatSigned,
+  lastSettledByPerson,
+  nameMatches,
+  type PeopleSort,
+  type PersonBalance,
+  sortBySettled,
+  sortPeopleBy,
+  totals,
+} from "../lib/balances";
 import { dueByPerson, type PersonDue } from "../lib/reminders";
 import { ROUTES, type Navigate } from "../routes";
 import { useIous } from "../storage/useIous";
@@ -55,6 +66,11 @@ function PersonRows({ people, due, navigate }: { people: PersonBalance[]; due: M
   );
 }
 
+/** The search box appears once there are more people than this. */
+const SEARCH_FROM = 6;
+/** Settled up shows this many (most recent first) until "See more". */
+const SETTLED_SHOWN = 3;
+
 /** The people list's order, remembered on this device. */
 const SORT_KEY = "payback:people-sort";
 const SORTS: { value: PeopleSort; label: string }[] = [
@@ -88,6 +104,8 @@ export function HomePage({ navigate }: { navigate: Navigate }) {
   // Read fresh on every visit to Home; totals are always derived, never stored.
   const { state, retry } = useIous();
   const [sort, setSort] = useState<PeopleSort>(readSort);
+  const [query, setQuery] = useState("");
+  const [showAllSettled, setShowAllSettled] = useState(false);
   const chooseSort = (next: PeopleSort) => {
     setSort(next);
     try {
@@ -122,9 +140,17 @@ export function HomePage({ navigate }: { navigate: Navigate }) {
   // Worked out fresh each time Home opens, from each IOU's reminder or payment dates and time.
   const due = dueByPerson(ious, new Date());
   const people = sortPeopleBy(balancesByPerson(ious, saved), sort, due);
-  // People with nothing open go in a collapsed section.
-  const open = people.filter((p) => p.openCount > 0);
-  const settled = people.filter((p) => p.openCount === 0);
+  // Search only once the list is long enough to need it; it filters both sections, in the chosen order.
+  const showSearch = people.length > SEARCH_FROM;
+  const searching = showSearch && query.trim() !== "";
+  const shown = searching ? people.filter((p) => nameMatches(p.name, query)) : people;
+  const open = shown.filter((p) => p.openCount > 0);
+  // Settled up: most recently settled first. While searching, every match shows.
+  const settled = sortBySettled(
+    shown.filter((p) => p.openCount === 0),
+    lastSettledByPerson(ious),
+  );
+  const settledShown = searching || showAllSettled ? settled : settled.slice(0, SETTLED_SHOWN);
 
   return (
     <>
@@ -174,26 +200,44 @@ export function HomePage({ navigate }: { navigate: Navigate }) {
           </select>
         </div>
       </div>
-      {open.length > 0 ? (
+      {showSearch && (
+        // The label wraps SearchInput, which can't take an id. The wrapper styles add the visible focus ring it
+        // lacks (outline-solid undoes its outline-none), a 44px height, and 16px text so iPhone doesn't zoom in on tap.
+        <label className="mb-3 block">
+          <span className="mb-1 block text-sm font-semibold text-ink">Search people</span>
+          <SearchInput
+            value={query}
+            onChange={setQuery}
+            placeholder="Name"
+            className="[&_input]:min-h-11 [&_input]:text-base [&_input:focus-visible]:outline-2 [&_input:focus-visible]:outline-solid [&_input:focus-visible]:outline-offset-1 [&_input:focus-visible]:outline-accent"
+          />
+        </label>
+      )}
+      {searching && open.length === 0 && settled.length === 0 ? (
+        <p role="status" className="rounded-lg border border-line bg-card p-4 text-muted">
+          No one matches “{query.trim()}”.
+        </p>
+      ) : open.length > 0 ? (
         <PersonRows people={open} due={due} navigate={navigate} />
       ) : (
-        <p className="rounded-lg border border-line bg-card p-4 text-muted">Nobody has anything open right now.</p>
+        !searching && <p className="rounded-lg border border-line bg-card p-4 text-muted">Nobody has anything open right now.</p>
       )}
 
       {settled.length > 0 && (
-        <details className="group mt-6">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-sm text-ink-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
-            <span aria-hidden="true" className="inline-block text-lg transition-transform group-open:rotate-90">
-              ›
-            </span>
-            <h2 className="text-lg font-semibold">
-              Settled up <span className="font-normal text-muted">({settled.length})</span>
-            </h2>
-          </summary>
-          <div className="mt-3">
-            <PersonRows people={settled} due={due} navigate={navigate} />
+        <section aria-labelledby="settled-title" className="mt-6">
+          <h2 id="settled-title" className="mb-3 text-lg font-semibold text-ink-strong">
+            Settled up <span className="font-normal text-muted">({settled.length})</span>
+          </h2>
+          <div id="settled-list">
+            <PersonRows people={settledShown} due={due} navigate={navigate} />
           </div>
-        </details>
+          {!searching && settled.length > SETTLED_SHOWN && (
+            // One button whose label flips, so keyboard focus stays on it.
+            <ActionButton className="mt-3" aria-expanded={showAllSettled} aria-controls="settled-list" onClick={() => setShowAllSettled((v) => !v)}>
+              {showAllSettled ? "Show fewer" : `See more (${settled.length - SETTLED_SHOWN})`}
+            </ActionButton>
+          )}
+        </section>
       )}
     </>
   );

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Iou } from "../types/iou";
-import { balancesByPerson, sortPeopleBy } from "./balances";
+import { balancesByPerson, lastSettledByPerson, nameMatches, sortBySettled, sortPeopleBy } from "./balances";
 import { dueByPerson } from "./reminders";
 import { applyPlan, setPaymentPaid } from "./repayments";
 
@@ -51,4 +51,35 @@ describe("sorting people", () => {
   it("by most owed: biggest balance either way first", () => expect(order("owed")).toEqual(["alex", "Dee", "Ben", "Cara"]));
   it("by name: A to Z, ignoring case", () => expect(order("name")).toEqual(["alex", "Ben", "Cara", "Dee"]));
   it("by most urgent: overdue, then due soon, then later dates, then the rest", () => expect(order("urgent")).toEqual(["Dee", "Ben", "alex", "Cara"]));
+});
+
+describe("Settled up order", () => {
+  const people = [{ id: "p1", name: "Cara" }, { id: "p2", name: "alex" }, { id: "p3", name: "Ben" }, { id: "p4", name: "Dee" }];
+  const paid = (id: string, personId: string, paidDate: string) => iou(id, personId, { paid: true, paidDate });
+  const ious = [
+    paid("a", "p1", "2026-11-02"),
+    paid("b", "p1", "2026-12-01"), // Cara's latest
+    paid("c", "p2", "2026-11-20"),
+    paid("d", "p3", "2026-12-04"),
+    iou("e", "p3"), // Ben still has one open: open IOUs don't count as settled
+  ];
+
+  it("uses each person's latest paid date", () => {
+    expect(Object.fromEntries(lastSettledByPerson(ious))).toEqual({ p1: "2026-12-01", p2: "2026-11-20", p3: "2026-12-04" });
+  });
+
+  it("puts the most recently settled first, and people never settled with last", () => {
+    const order = sortBySettled(balancesByPerson(ious, people), lastSettledByPerson(ious)).map((p) => p.name);
+    expect(order).toEqual(["Ben", "Cara", "alex", "Dee"]);
+  });
+});
+
+describe("searching people by name", () => {
+  it("matches any part of the name, ignoring case and extra spaces", () => {
+    expect(nameMatches("Sam Lee", "sam")).toBe(true);
+    expect(nameMatches("Sam Lee", "LEE")).toBe(true);
+    expect(nameMatches("Sam Lee", "  sam   l ")).toBe(true);
+    expect(nameMatches("Sam Lee", "")).toBe(true);
+    expect(nameMatches("Sam Lee", "alex")).toBe(false);
+  });
 });

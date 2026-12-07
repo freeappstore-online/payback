@@ -136,3 +136,31 @@ export function personBalanceWording(ious: Iou[], name: string): { headline: str
   if (t.net < 0) return { headline: `You owe ${formatMoney(t.net)} overall`, breakdown };
   return { headline: "You're even overall", breakdown };
 }
+
+/**
+ * When each person was last settled with: the latest paid date among their
+ * paid IOUs (ISO dates compare as text). People with nothing paid aren't in the map.
+ */
+export function lastSettledByPerson(ious: Iou[]): Map<string, string> {
+  const latest = new Map<string, string>();
+  for (const iou of ious) {
+    if (!iou.paid) continue;
+    const when = iou.paidDate ?? iou.date;
+    if (when > (latest.get(iou.personId) ?? "")) latest.set(iou.personId, when);
+  }
+  return latest;
+}
+
+/** Most recently settled first; people never settled with (no paid IOUs) last, by name. */
+export function sortBySettled(people: PersonBalance[], lastSettled: Map<string, string>): PersonBalance[] {
+  return [...people].sort(
+    (a, b) =>
+      (lastSettled.get(b.id) ?? "").localeCompare(lastSettled.get(a.id) ?? "") || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+  );
+}
+
+/** Whether a name contains what was typed, ignoring case and extra spaces ("sam  l" finds "Sam Lee"). */
+export function nameMatches(name: string, query: string): boolean {
+  const tidy = (s: string) => s.normalize("NFC").trim().replace(/\s+/g, " ").toLocaleLowerCase();
+  return tidy(name).includes(tidy(query));
+}
