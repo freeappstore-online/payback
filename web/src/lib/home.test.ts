@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Iou } from "../types/iou";
 import { balancesByPerson, lastSettledByPerson, nameMatches, sortBySettled, sortPeopleBy } from "./balances";
 import { dueByPerson } from "./reminders";
-import { applyPlan, setPaymentPaid } from "./repayments";
+import { applyPlan, setPaymentPaid, settleIou } from "./repayments";
 
 const now = new Date(2026, 11, 5, 12, 0); // noon on Dec 5, local time
 const iou = (id: string, personId: string, extra: Partial<Iou> = {}): Iou => ({
@@ -81,5 +81,48 @@ describe("searching people by name", () => {
     expect(nameMatches("Sam Lee", "  sam   l ")).toBe(true);
     expect(nameMatches("Sam Lee", "")).toBe(true);
     expect(nameMatches("Sam Lee", "alex")).toBe(false);
+  });
+});
+
+// Issue #917: IOUs "By instalments" must set the person's badge from every unpaid
+// instalment, the first one included, at the IOU's reminder time.
+describe("instalment plans and the person's badge", () => {
+  const noon = new Date(2026, 11, 10, 12, 0); // noon on Dec 10
+  const planned = (id: string, personId: string, firstPaymentDate: string, remindAt?: string) =>
+    applyPlan(iou(id, personId, { amount: 300, ...(remindAt ? { remindAt } : {}) }), { annualRate: 0, months: 3, firstPaymentDate });
+
+  it("is Due soon when the first instalment is in 3 days", () => {
+    expect(dueByPerson([planned("a", "p1", "2026-12-13")], noon).get("p1")?.state).toBe("soon");
+  });
+
+  it("is Overdue when the first instalment was yesterday", () => {
+    expect(dueByPerson([planned("a", "p1", "2026-12-09")], noon).get("p1")?.state).toBe("overdue");
+  });
+
+  it("uses the IOU's reminder time for each instalment", () => {
+    expect(dueByPerson([planned("a", "p1", "2026-12-10", "08:00")], noon).get("p1")?.state).toBe("overdue");
+    expect(dueByPerson([planned("a", "p1", "2026-12-10", "18:00")], noon).get("p1")?.state).toBe("soon");
+  });
+
+  it("is Due soon for a later instalment once the earlier ones are paid", () => {
+    // Payments on Nov 15, Dec 15 and Jan 15.
+    const plan = planned("a", "p1", "2026-11-15");
+    expect(dueByPerson([plan], noon).get("p1")?.state).toBe("overdue"); // Nov 15 unpaid
+    const firstPaid = setPaymentPaid(plan, 1, true, "2026-11-15");
+    expect(dueByPerson([firstPaid], noon).get("p1")?.state).toBe("soon"); // Dec 15 is 5 days away
+    expect(dueByPerson([setPaymentPaid(firstPaid, 2, true, "2026-12-10")], noon).get("p1")?.state).toBeUndefined(); // Jan 15
+  });
+
+  it("shows no badge once the plan is fully paid", () => {
+    const paid = settleIou(planned("a", "p1", "2026-12-09"), "2026-12-10");
+    expect(paid.paid).toBe(true);
+    expect(dueByPerson([paid], noon).has("p1")).toBe(false);
+  });
+
+  it("puts overdue plans first in Most urgent, then the soonest", () => {
+    const ious = [planned("a", "p1", "2026-12-13"), planned("b", "p2", "2026-12-09"), planned("c", "p3", "2026-12-11"), iou("d", "p4")];
+    const people = [{ id: "p1", name: "Ann" }, { id: "p2", name: "Ben" }, { id: "p3", name: "Cy" }, { id: "p4", name: "Dee" }];
+    const order = sortPeopleBy(balancesByPerson(ious, people), "urgent", dueByPerson(ious, noon)).map((p) => p.name);
+    expect(order).toEqual(["Ben", "Cy", "Ann", "Dee"]);
   });
 });

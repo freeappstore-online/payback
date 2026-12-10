@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Iou } from "../types/iou";
 import { PUSH_LIMIT, plannedReminders, reminderChanges, reminderId } from "./push";
 import { dueAt } from "./reminders";
-import { addDays, applyPlan, setPaymentPaid } from "./repayments";
+import { addDays, applyPlan, setPaymentPaid, settleIou } from "./repayments";
 
 const people = [{ id: "p1", name: "Sam Lee" }];
 const now = new Date(2026, 10, 28, 12, 0); // noon on Nov 28, local time
@@ -80,5 +80,29 @@ describe("syncing with what's scheduled", () => {
   it("does nothing when everything already matches", () => {
     const planned = [{ id: "pb-a-1", at: at("2026-12-01") }];
     expect(reminderChanges([{ reminderId: "pb-a-1", nextAt: at("2026-12-01") }], planned)).toEqual({ cancel: [], schedule: [] });
+  });
+});
+
+// Issue #917: phone reminders use the same due dates, so the first instalment is scheduled too.
+describe("instalment plans and phone reminders", () => {
+  const noon = new Date(2026, 11, 10, 12, 0);
+  const plan = (first: string) => applyPlan(iou({ amount: 300, remindAt: "18:30" }), { annualRate: 0, months: 3, firstPaymentDate: first });
+
+  it("schedule the first instalment at the IOU's time", () => {
+    expect(plannedReminders([plan("2026-12-13")], people, noon).map((r) => r.at)).toEqual([
+      dueAt("2026-12-13", "18:30"),
+      dueAt("2027-01-13", "18:30"),
+      dueAt("2027-02-13", "18:30"),
+    ]);
+  });
+
+  it("skip an instalment whose time has passed (a reminder can't be sent in the past), keeping the rest", () => {
+    expect(plannedReminders([plan("2026-12-09")], people, noon).map((r) => r.at)).toEqual([dueAt("2027-01-09", "18:30"), dueAt("2027-02-09", "18:30")]);
+  });
+
+  it("move on to the next instalment once one is paid, and stop when all are", () => {
+    const first = plan("2026-12-13");
+    expect(plannedReminders([setPaymentPaid(first, 1, true, "2026-12-10")], people, noon)[0].at).toEqual(dueAt("2027-01-13", "18:30"));
+    expect(plannedReminders([settleIou(first, "2026-12-10")], people, noon)).toEqual([]);
   });
 });
