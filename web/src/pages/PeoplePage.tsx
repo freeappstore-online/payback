@@ -1,0 +1,121 @@
+import { useState } from "react";
+import { PageHeader, SearchInput, useDocumentTitle } from "@freeappstore/sdk/ui";
+import { PersonRows } from "../components/PeopleList";
+import { IousPending, NavButton } from "../components/ui";
+import { balancesByPerson, nameMatches, type PeopleSort, sortPeopleBy } from "../lib/balances";
+import { dueByPerson } from "../lib/reminders";
+import { ROUTES, type Navigate } from "../routes";
+import { useIous } from "../storage/useIous";
+
+/** The search box appears once there are more people than this. */
+const SEARCH_FROM = 6;
+
+/** The list's order, remembered on this device. */
+const SORT_KEY = "payback:people-sort";
+const SORTS: { value: PeopleSort; label: string }[] = [
+  { value: "owed", label: "Most owed" },
+  { value: "name", label: "Name" },
+  { value: "urgent", label: "Most urgent" },
+];
+function readSort(): PeopleSort {
+  try {
+    const saved = localStorage.getItem(SORT_KEY);
+    return SORTS.some((s) => s.value === saved) ? (saved as PeopleSort) : "owed";
+  } catch {
+    return "owed";
+  }
+}
+
+/** People with something open: sort, search, and an Overdue / Due soon badge on each. */
+export function PeoplePage({ navigate }: { navigate: Navigate }) {
+  useDocumentTitle("People — PayBack");
+  const { state, retry } = useIous();
+  const [sort, setSort] = useState<PeopleSort>(readSort);
+  const [query, setQuery] = useState("");
+  const chooseSort = (next: PeopleSort) => {
+    setSort(next);
+    try {
+      localStorage.setItem(SORT_KEY, next);
+    } catch {
+      // Storage blocked: the choice lasts until the page is closed.
+    }
+  };
+
+  const header = <PageHeader title="People" />;
+  if (state.status !== "ready") {
+    return (
+      <>
+        {header}
+        <IousPending state={state} onRetry={retry} />
+      </>
+    );
+  }
+
+  // Worked out fresh each time, from each IOU's reminder or payment dates and time.
+  const due = dueByPerson(state.ious, new Date());
+  const open = sortPeopleBy(balancesByPerson(state.ious, state.people), sort, due).filter((p) => p.openCount > 0);
+  const showSearch = open.length > SEARCH_FROM;
+  const searching = showSearch && query.trim() !== "";
+  const shown = searching ? open.filter((p) => nameMatches(p.name, query)) : open;
+
+  if (open.length === 0) {
+    return (
+      <>
+        {header}
+        <div className="rounded-lg border border-line bg-card p-4">
+          <p className="text-muted">Nobody has anything open right now.</p>
+          <NavButton variant="primary" className="mt-3" href={ROUTES.addIou} onNavigate={navigate}>
+            Add an IOU
+          </NavButton>
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <>
+      {header}
+      {/* Sort and search stay pinned under the Shell's top bar (a fixed 49px) while the list scrolls, on screens
+          at least 500px tall. On short ones (a phone on its side) they'd leave almost no room for the list, so they scroll with it. */}
+      <div className="-mx-4 mb-3 flex flex-col gap-2 border-b border-line bg-paper px-4 py-2 lg:-mx-8 lg:px-8 [@media(min-height:500px)]:sticky [@media(min-height:500px)]:top-[49px] [@media(min-height:500px)]:z-10">
+        <div className="flex items-center justify-end gap-2">
+          <label htmlFor="people-sort" className="text-sm text-muted">
+            Sort
+          </label>
+          <select
+            id="people-sort"
+            value={sort}
+            onChange={(e) => chooseSort(e.target.value as PeopleSort)}
+            className="min-h-11 w-auto! rounded-sm border border-line-strong bg-paper px-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+          >
+            {SORTS.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        {showSearch && (
+          // The label wraps SearchInput, which can't take an id. The wrapper styles add the visible focus ring it
+          // lacks (outline-solid undoes its outline-none), a 44px height, and 16px text so iPhone doesn't zoom in on tap.
+          <label className="block">
+            <span className="mb-1 block text-sm font-semibold text-ink">Search people</span>
+            <SearchInput
+              value={query}
+              onChange={setQuery}
+              placeholder="Name"
+              className="[&_input]:min-h-11 [&_input]:text-base [&_input:focus-visible]:outline-2 [&_input:focus-visible]:outline-solid [&_input:focus-visible]:outline-offset-1 [&_input:focus-visible]:outline-accent"
+            />
+          </label>
+        )}
+      </div>
+      {searching && shown.length === 0 ? (
+        <p role="status" className="rounded-lg border border-line bg-card p-4 text-muted">
+          No one matches “{query.trim()}”.
+        </p>
+      ) : (
+        <PersonRows people={shown} due={due} navigate={navigate} />
+      )}
+    </>
+  );
+}

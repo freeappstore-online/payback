@@ -1,6 +1,8 @@
-/** Every route in the app. Only Home and Settings appear in the nav. */
+/** Every route in the app. Home, People, Settled and Settings are the bottom tabs. */
 export const ROUTES = {
   home: "/",
+  people: "/people",
+  settled: "/settled",
   settings: "/settings",
   addIou: "/add",
   person: (id: string) => `/person/${encodeURIComponent(id)}`,
@@ -12,6 +14,8 @@ export type Navigate = (href: string) => void;
 /** What the current URL resolves to. */
 export type Route =
   | { page: "home" }
+  | { page: "people" }
+  | { page: "settled" }
   | { page: "settings" }
   | { page: "addIou" }
   /** `id` is a person's id; older links used their name, which still resolves. */
@@ -31,6 +35,8 @@ function decodeSegment(segment: string): string {
 export function matchRoute(path: string): Route {
   const clean = path.replace(/\/+$/, "") || "/";
   if (clean === ROUTES.home) return { page: "home" };
+  if (clean === ROUTES.people) return { page: "people" };
+  if (clean === ROUTES.settled) return { page: "settled" };
   if (clean === ROUTES.settings) return { page: "settings" };
   // "/add/interest" was a placeholder page; interest is now part of the Add form, so old links land there.
   if (clean === ROUTES.addIou || clean === "/add/interest") return { page: "addIou" };

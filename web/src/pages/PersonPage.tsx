@@ -204,7 +204,7 @@ export function PersonPage({ id, navigate, edit }: { id: string; navigate: Navig
   const addHref = `${ROUTES.addIou}?personId=${encodeURIComponent(person.id)}`;
   const header = (
     <>
-      <BackLink href={ROUTES.home} to="Home" onNavigate={navigate} />
+      <BackLink href={ROUTES.people} to="People" onNavigate={navigate} />
       <PageHeader
         title={
           <span className="flex min-w-0 items-center gap-3">

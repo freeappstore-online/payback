@@ -1,6 +1,8 @@
 import { type ChangeEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import type { ImportMode } from "@freeappstore/sdk/backup";
-import { ConfirmDialog, Modal, PageHeader, Spinner, useToast } from "@freeappstore/sdk/ui";
+import { ConfirmDialog, Modal, ProfilePage, Spinner, useToast } from "@freeappstore/sdk/ui";
+import { useAuth } from "@freeappstore/sdk/hooks";
+import { fas } from "../fas";
 import { RemindersControl } from "../components/Reminders";
 import { ActionButton } from "../components/ui";
 import { formatDate, formatMoney, type PersonBalance, type Totals } from "../lib/balances";
@@ -32,6 +34,7 @@ interface CopyableBackup {
 }
 
 export function SettingsPage() {
+  const { user } = useAuth(fas);
   const toast = useToast();
   const fileInput = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -144,9 +147,16 @@ export function SettingsPage() {
     }, "Clearing your data…");
   };
 
+  // The SDK's Settings page (heading, appearance, install steps, account, About), with PayBack's own settings after it.
   return (
-    <>
-      <PageHeader title="Settings" />
+    <ProfilePage
+      app={fas}
+      // The SDK's Account section (sign out, delete account) only once signed in for phone reminders. Signed
+      // out, it would offer to "sync your account across devices", which PayBack doesn't do.
+      signIn={user !== null}
+      appName="PayBack"
+      about="PayBack keeps track of money you lend and borrow. Your IOUs stay on this device; nothing is sent to a server unless you turn on phone reminders."
+    >
 
       {/* Always in the page, so screen readers announce progress when it appears. */}
       <div role="status" className="empty:hidden mb-4">
@@ -208,10 +218,8 @@ export function SettingsPage() {
       </div>
 
       <p className="mt-6 text-muted">
-        PayBack is a free app on{" "}
-        <a className="text-accent-deep underline" href="https://freeappstore.online">FreeAppStore</a>. Your people and IOUs
-        are stored only in this browser on this device. Nobody else can read them, and clearing your browser's site data
-        deletes them, so keep a backup.
+        Your people and IOUs are stored only in this browser on this device. Nobody else can read them, and clearing your
+        browser's site data deletes them, so keep a backup.
       </p>
 
       <Modal open={pending !== null} onClose={cancelImport} title="Import this backup?">
@@ -229,7 +237,7 @@ export function SettingsPage() {
         onConfirm={clearData}
         onCancel={() => setConfirmingClear(false)}
       />
-    </>
+    </ProfilePage>
   );
 }
 
