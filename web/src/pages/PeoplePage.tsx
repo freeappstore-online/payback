@@ -18,6 +18,16 @@ const SORTS: { value: PeopleSort; label: string }[] = [
   { value: "urgent", label: "Most urgent" },
 ];
 function readSort(): PeopleSort {
+  // Home's "See all due" link asks for Most urgent with ?sort=urgent.
+  const asked = new URLSearchParams(window.location.search).get("sort");
+  if (SORTS.some((s) => s.value === asked)) {
+    try {
+      localStorage.setItem(SORT_KEY, asked as string);
+    } catch {
+      // Storage blocked: it applies this visit only.
+    }
+    return asked as PeopleSort;
+  }
   try {
     const saved = localStorage.getItem(SORT_KEY);
     return SORTS.some((s) => s.value === saved) ? (saved as PeopleSort) : "owed";
