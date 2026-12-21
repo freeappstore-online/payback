@@ -1,6 +1,7 @@
-import { PageHeader, useDocumentTitle, useToast } from "@freeappstore/sdk/ui";
+import { useDocumentTitle, useToast } from "@freeappstore/sdk/ui";
 import { type IouDraft, IouForm, sameAmount } from "../components/IouForm";
 import { DEFAULT_REMIND_AT } from "../types/iou";
+import { TabPage } from "../components/TabHeader";
 import { IousPending, NavButton } from "../components/ui";
 import { formatMoney, todayIso } from "../lib/balances";
 import { ROUTES, type Navigate } from "../routes";
@@ -76,8 +77,7 @@ export function AddIouPage({
   };
 
   return (
-    <>
-      <PageHeader title="Add an IOU" description="Record money between you and someone else." />
+    <TabPage title="Add an IOU">
       {state.status !== "ready" ? (
         <IousPending state={state} onRetry={retry} />
       ) : (
@@ -93,6 +93,6 @@ export function AddIouPage({
           </NavButton>
         </IouForm>
       )}
-    </>
+    </TabPage>
   );
 }

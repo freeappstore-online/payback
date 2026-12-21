@@ -31,8 +31,8 @@ const NAV: NavItem[] = [
 
 const currentUrl = () => window.location.pathname + window.location.search;
 
-/** Home, People and Settled: fixed columns whose own lists scroll (see TabPage). */
-const TAB_PAGES = new Set(["home", "people", "settled"]);
+/** The tabs and Add an IOU: fixed columns with a title row, whose own content scrolls (see TabPage). */
+const TAB_PAGES = new Set(["home", "people", "settled", "addIou"]);
 
 /**
  * The page area's height: exactly the space between the Shell's top bar (and

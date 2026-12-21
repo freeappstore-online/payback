@@ -27,3 +27,10 @@ export const SearchIcon = () =>
       <path d="m20 20-3.5-3.5" />
     </>,
   );
+
+/** The arrow on a select box drawn by the app; the caller sets its size, place and colour. */
+export const ChevronDownIcon = ({ className }: { className: string }) => (
+  <svg aria-hidden="true" className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="m6 9 6 6 6-6" />
+  </svg>
+);

@@ -3,6 +3,7 @@ import { formatMoney } from "../lib/balances";
 import { cleanName, findByName, personLabel, sortPeople } from "../lib/people";
 import { addMonths, amountProblem, checkPlan, isIsoDate, isTime, PLAN_LIMITS, planSummary, previewMissing, previewPrompt } from "../lib/repayments";
 import type { IouFields } from "../storage/ious";
+import { ChevronDownIcon } from "./icons";
 import { DEFAULT_REMIND_AT, type Iou, type IouDirection, NOTE_MAX, type Person } from "../types/iou";
 
 /** The person picker's "Add a new person" choice. */
@@ -88,7 +89,8 @@ function validate(d: IouDraft, people: Person[]): Errors {
     if (backError) errors.repayAmount = backError;
   }
   if (d.repay !== "plan" && d.remindOn && !isIsoDate(d.remindOn)) errors.remindOn = "Enter a real date, like 2026-12-01, or leave it blank.";
-  if (d.remindAt && !isTime(d.remindAt)) errors.remindAt = "Enter a time like 9:00 AM, or leave it blank for 9:00 AM.";
+  // Only while the Time box is showing: with a plan, or once a reminder date is set.
+  if ((d.repay === "plan" || d.remindOn) && d.remindAt && !isTime(d.remindAt)) errors.remindAt = "Enter a time like 9:00 AM, or leave it blank for 9:00 AM.";
   if (d.repay === "plan") {
     const checked = checkPlan(d);
     Object.assign(errors, checked.errors);
@@ -125,6 +127,10 @@ function preview(d: IouDraft) {
 
 const inputClass =
   "min-h-11 w-full min-w-0 max-w-full rounded-sm border border-line-strong bg-paper px-3 py-2 text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-[invalid=true]:border-danger";
+
+/** One option of a radio group, boxed like the fields: "Who owes whom?" and "How will they pay back?" look the same. */
+const choiceClass =
+  "flex min-h-11 min-w-0 cursor-pointer items-center gap-2 rounded-sm border border-line-strong bg-paper px-3 py-2 text-ink max-[359px]:gap-1.5 max-[359px]:px-2 has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:checked]:font-semibold has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent";
 
 /**
  * The IOU fields and their checks, shared by Add an IOU and the Loan page's Edit.
@@ -275,26 +281,29 @@ export function IouForm({
 
   return (
     <form noValidate onSubmit={(e) => void onSubmit(e)} className="flex flex-col gap-4">
-      <fieldset className="flex flex-wrap gap-x-6 gap-y-2">
-        <legend className="mb-2 font-semibold text-ink">Who owes whom?</legend>
+      <fieldset className="min-w-0">
+        <legend className="mb-1 font-semibold text-ink">Who owes whom?</legend>
+        {/* Two equal halves; one above the other when large text doesn't leave room. */}
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-2">
         {(
           [
             ["owesMe", "They owe me"],
             ["iOwe", "I owe them"],
           ] as const
         ).map(([value, label]) => (
-          <label key={value} className="flex min-h-11 cursor-pointer items-center gap-2 text-ink">
+          <label key={value} className={choiceClass}>
             <input
               type="radio"
               name="direction"
               value={value}
               checked={draft.direction === value}
               onChange={() => set("direction", value)}
-              className="size-5 accent-accent"
+              className="size-4 shrink-0 accent-accent"
             />
             {label}
           </label>
         ))}
+        </div>
       </fieldset>
 
       {people.length > 0 && (
@@ -302,24 +311,28 @@ export function IouForm({
           <label htmlFor="person" className="mb-1 block font-semibold text-ink">
             Person
           </label>
-          <select
-            ref={refs.person}
-            id="person"
-            value={chosen}
-            onChange={(e) => set("personId", e.target.value)}
-            className={`${inputClass} min-w-0`}
-            {...described("person")}
-          >
-            <option value="" disabled>
-              Choose a person…
-            </option>
-            {sortPeople(people).map((p) => (
-              <option key={p.id} value={p.id}>
-                {personLabel(p)}
+          {/* Safari ignores min-height on its own select box, so that is turned off and the arrow drawn here. */}
+          <div className="relative">
+            <select
+              ref={refs.person}
+              id="person"
+              value={chosen}
+              onChange={(e) => set("personId", e.target.value)}
+              className={`${inputClass} cursor-pointer appearance-none pr-10`}
+              {...described("person")}
+            >
+              <option value="" disabled>
+                Choose a person…
               </option>
-            ))}
-            <option value={NEW_PERSON}>+ Add a new person</option>
-          </select>
+              {sortPeople(people).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {personLabel(p)}
+                </option>
+              ))}
+              <option value={NEW_PERSON}>+ Add a new person</option>
+            </select>
+            <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-3 size-5 -translate-y-1/2 text-muted" />
+          </div>
           {errorText("person")}
         </div>
       )}
@@ -438,7 +451,8 @@ export function IouForm({
       {/* A divider rather than a box, so the fields keep full width on a phone at large text sizes. */}
       <fieldset className="border-t border-line pt-4">
         <legend className="float-left mb-2 w-full font-semibold text-ink">How will {they} pay back?</legend>
-        <div className="clear-left flex flex-wrap gap-2">
+        {/* Full-width rows on phones, side by side from 640px. */}
+        <div className="clear-left grid grid-cols-1 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))]">
           {(
             [
               ["same", "Same amount"],
@@ -446,10 +460,7 @@ export function IouForm({
               ["plan", "By instalments"],
             ] as const
           ).map(([value, label]) => (
-            <label
-              key={value}
-              className="flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-line-strong bg-paper px-4 py-2 text-ink has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:checked]:font-semibold has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent"
-            >
+            <label key={value} className={choiceClass}>
               <input
                 type="radio"
                 name="repay"
@@ -617,26 +628,39 @@ export function IouForm({
                   </button>
                 )}
               </div>
-              <input
-                ref={refs.remindOn}
-                id="remindOn"
-                type="date"
-                value={draft.remindOn}
-                onChange={(e) => set("remindOn", e.target.value)}
-                className={inputClass}
-                {...described("remindOn", "remindOn-hint")}
-              />
+              {/* An empty date box is blank on iPhone and shows a greyed date elsewhere, so it says "No reminder"
+                  instead. Focusing it brings back the browser's own date parts, for typing. */}
+              <div className="relative">
+                <input
+                  ref={refs.remindOn}
+                  id="remindOn"
+                  type="date"
+                  value={draft.remindOn}
+                  onChange={(e) => set("remindOn", e.target.value)}
+                  className={`peer ${inputClass} ${draft.remindOn ? "" : "not-focus:text-transparent not-focus:[&::-webkit-datetime-edit]:opacity-0"}`}
+                  {...described("remindOn", draft.remindOn ? "remindOn-hint" : undefined)}
+                />
+                {!draft.remindOn && (
+                  <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-muted peer-focus:hidden">
+                    No reminder
+                  </span>
+                )}
+              </div>
               {errorText("remindOn")}
             </div>
-            {timeField("remindOn-hint")}
+            {/* The time and what the reminder does only matter once there's a date. */}
+            {draft.remindOn && timeField("remindOn-hint")}
           </div>
-          <p id="remindOn-hint" className="mt-1 text-sm text-muted">
-            Shows as Due soon on Home in the week before, at this time.
-          </p>
+          {draft.remindOn && (
+            <p id="remindOn-hint" className="mt-1 text-sm text-muted">
+              Shows as Due soon on Home in the week before, at this time.
+            </p>
+          )}
         </div>
       )}
 
-      <div className="flex flex-wrap gap-3">
+      {/* Equal and full width on phones (stacked at large text); natural width from 640px. */}
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-3 sm:flex sm:flex-wrap">
         <button
           type="submit"
           className="inline-flex min-h-11 items-center justify-center rounded-sm border border-primary bg-primary px-4 py-2 font-semibold text-on-primary hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"

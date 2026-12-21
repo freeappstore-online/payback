@@ -3,7 +3,7 @@ import { PageHeader } from "@freeappstore/sdk/ui";
 import { VisuallyHidden } from "./ui";
 
 /**
- * The large title under the Shell's top bar on Home, People and Settled, in page
+ * The large title under the Shell's top bar on the tabs and Add an IOU, in page
  * content (the Shell's top bar has no title slot). With the top bar's own
  * background (bg-panel), no gap and no shadow, the two read as one iOS-style
  * large-title header; the divider is under this row. (The Shell's 1px line under
@@ -38,7 +38,7 @@ export function TabHeader({ title, logo = false }: { title: string; logo?: boole
 }
 
 /**
- * A tab's screen as a fixed column filling the page area: the title row, then
+ * A tab's screen (or Add an IOU) as a fixed column filling the page area: the title row, then
  * a region that takes the rest of the height and scrolls only when its content
  * is longer than that. People's sort and search (`toolbar`) lead the region,
  * pinned at its top on screens at least 500px tall; on shorter ones (a phone on
