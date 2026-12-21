@@ -84,7 +84,7 @@ export function SettingsPage() {
       const { method, filename, text } = result.value;
       if (method === "text" && text) setCopyable({ filename, text });
       else
-        toast.show(`Backup of ${peopleCount(people.length)} and ${iouCount(ious.length)} ${method === "share" ? "shared" : "downloaded"}.`, {
+        toast.show(`Backup of ${peopleCount(people.length)} and ${iouCount(ious.length)} ${method === "share" ? "shared" : "downloaded"}. Use Import backup to bring it back.`, {
           variant: "success",
         });
     }, "Making your backup…");
@@ -135,7 +135,9 @@ export function SettingsPage() {
       toast.show(
         mode === "replace"
           ? `Restored ${peopleCount(peopleAdded)} and ${iouCount(added)} from the backup.`
-          : `Merged: ${peopleCount(peopleAdded)} and ${iouCount(added)} added, ${kept} already on this device.`,
+          : peopleAdded + added === 0
+            ? "Nothing new to import: everything in this backup is already on this device."
+            : `Merged: ${peopleCount(peopleAdded)} and ${iouCount(added)} added, ${kept} already on this device.`,
         { variant: "success" },
       );
     }, "Importing…");
@@ -191,7 +193,7 @@ export function SettingsPage() {
         </section>
         <DataAction
           title="Export backup"
-          description="Save a copy of your people and IOUs as a file you can keep somewhere safe."
+          description="Save a copy of your people and IOUs as a backup file (.json) to keep somewhere safe. It's for PayBack to read, not for reading yourself: bring it back with Import backup, on this device or another."
           action={<ActionButton onClick={() => void exportBackup()}>Export backup</ActionButton>}
         />
         <DataAction
@@ -250,6 +252,7 @@ function ImportPreview({ pending, onImport, onCancel }: { pending: PendingImport
   const firstChoice = useRef<HTMLInputElement>(null);
   const listId = useId();
   const { inFile, onDevice, fresh } = pending;
+  const nothingNew = fresh.people + fresh.ious === 0 && onDevice.people + onDevice.ious > 0;
 
   const confirm = () => {
     if (!mode) {
@@ -294,6 +297,14 @@ function ImportPreview({ pending, onImport, onCancel }: { pending: PendingImport
         {pending.oldFormat && " It's from an older version of PayBack, so people are made from the names on its IOUs."}
       </p>
 
+      {nothingNew && (
+        // Importing the file just exported, on the same device, adds nothing; say so before anyone chooses.
+        <p role="note" className="rounded-sm border border-line bg-panel p-3 text-sm text-ink">
+          <strong>Everything in this file is already on this device</strong>, so Merge won't change anything. Choose Replace to
+          make this device match the file exactly, or Cancel.
+        </p>
+      )}
+
       <p role="note" className="rounded-sm border border-warning bg-warning-soft p-3 text-sm text-ink">
         <strong>Amounts are from the point of view of whoever made this backup (the owner).</strong> If it's someone else's
         backup, “owes me” means owed to them, not to you.
@@ -332,7 +343,9 @@ function ImportPreview({ pending, onImport, onCancel }: { pending: PendingImport
         {choice(
           "merge",
           "Merge",
-          `Adds ${peopleCount(fresh.people)} and ${iouCount(fresh.ious)}. Everything on this device stays as it is, and people with the same name are joined.`,
+          nothingNew
+            ? "Adds nothing: everything in this file is already here."
+            : `Adds ${peopleCount(fresh.people)} and ${iouCount(fresh.ious)}. Everything on this device stays as it is, and people with the same name are joined.`,
         )}
         {choice(
           "replace",
