@@ -38,19 +38,7 @@ export function SettingsPage() {
   // Not a tab (the top-right settings icon opens it), so it names the browser tab itself.
   useDocumentTitle("Settings — PayBack");
   const { user } = useAuth(fas);
-  const sdkToast = useToast();
-  // Toasts sit above dialogs, and a tall one like Import reaches down to them: a toast's × landed on "Replace my data".
-  // So the toasts this screen showed are cleared whenever one of its dialogs opens.
-  const shownToasts = useRef<number[]>([]);
-  const toast = {
-    show: (...args: Parameters<typeof sdkToast.show>) => {
-      shownToasts.current.push(sdkToast.show(...args));
-    },
-  };
-  const clearToasts = () => {
-    for (const id of shownToasts.current) sdkToast.dismiss(id);
-    shownToasts.current = [];
-  };
+  const toast = useToast();
   const fileInput = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingImport | null>(null);
@@ -95,10 +83,7 @@ export function SettingsPage() {
         return;
       }
       const { method, filename, text } = result.value;
-      if (method === "text" && text) {
-        clearToasts();
-        setCopyable({ filename, text });
-      }
+      if (method === "text" && text) setCopyable({ filename, text });
       else
         toast.show(`Backup of ${peopleCount(people.length)} and ${iouCount(ious.length)} ${method === "share" ? "shared" : "downloaded"}. Use Import backup to bring it back.`, {
           variant: "success",
@@ -123,7 +108,6 @@ export function SettingsPage() {
       if (!current.ok) return setProblem(`Couldn't import. ${storageProblem(current.reason)}`);
       const { data, exportedAt, oldFormat, people, totals } = inspected.value;
       const { counts } = mergeData(current.value, data);
-      clearToasts();
       setPending({
         raw,
         exportedAt,
@@ -237,10 +221,7 @@ export function SettingsPage() {
           action={
             <ActionButton
               variant="danger"
-              onClick={() => {
-                clearToasts();
-                setConfirmingClear(true);
-              }}
+              onClick={() => setConfirmingClear(true)}
             >
               Clear all data
             </ActionButton>
