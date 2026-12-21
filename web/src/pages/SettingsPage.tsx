@@ -1,6 +1,7 @@
 import { type ChangeEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import type { ImportMode } from "@freeappstore/sdk/backup";
-import { ConfirmDialog, Modal, ProfilePage, Spinner, useDocumentTitle, useToast } from "@freeappstore/sdk/ui";
+import { ProfilePage, Spinner, useDocumentTitle, useToast } from "@freeappstore/sdk/ui";
+import { ConfirmDialog, Modal } from "../components/dialogs";
 import { useAuth } from "@freeappstore/sdk/hooks";
 import { fas } from "../fas";
 import { RemindersControl } from "../components/Reminders";
@@ -37,7 +38,19 @@ export function SettingsPage() {
   // Not a tab (the top-right settings icon opens it), so it names the browser tab itself.
   useDocumentTitle("Settings — PayBack");
   const { user } = useAuth(fas);
-  const toast = useToast();
+  const sdkToast = useToast();
+  // Toasts sit above dialogs, and a tall one like Import reaches down to them: a toast's × landed on "Replace my data".
+  // So the toasts this screen showed are cleared whenever one of its dialogs opens.
+  const shownToasts = useRef<number[]>([]);
+  const toast = {
+    show: (...args: Parameters<typeof sdkToast.show>) => {
+      shownToasts.current.push(sdkToast.show(...args));
+    },
+  };
+  const clearToasts = () => {
+    for (const id of shownToasts.current) sdkToast.dismiss(id);
+    shownToasts.current = [];
+  };
   const fileInput = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingImport | null>(null);
@@ -82,7 +95,10 @@ export function SettingsPage() {
         return;
       }
       const { method, filename, text } = result.value;
-      if (method === "text" && text) setCopyable({ filename, text });
+      if (method === "text" && text) {
+        clearToasts();
+        setCopyable({ filename, text });
+      }
       else
         toast.show(`Backup of ${peopleCount(people.length)} and ${iouCount(ious.length)} ${method === "share" ? "shared" : "downloaded"}. Use Import backup to bring it back.`, {
           variant: "success",
@@ -107,6 +123,7 @@ export function SettingsPage() {
       if (!current.ok) return setProblem(`Couldn't import. ${storageProblem(current.reason)}`);
       const { data, exportedAt, oldFormat, people, totals } = inspected.value;
       const { counts } = mergeData(current.value, data);
+      clearToasts();
       setPending({
         raw,
         exportedAt,
@@ -217,7 +234,17 @@ export function SettingsPage() {
         <DataAction
           title="Clear all data"
           description="Delete every person and IOU saved on this device."
-          action={<ActionButton variant="danger" onClick={() => setConfirmingClear(true)}>Clear all data</ActionButton>}
+          action={
+            <ActionButton
+              variant="danger"
+              onClick={() => {
+                clearToasts();
+                setConfirmingClear(true);
+              }}
+            >
+              Clear all data
+            </ActionButton>
+          }
         />
       </div>
 

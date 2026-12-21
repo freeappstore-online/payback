@@ -10,9 +10,11 @@ import { NavButton } from "./ui";
  * while there are no IOUs and no people. Text on the left and the hero on the
  * right on wide screens (lg and up); hero first, then text, on phones and tablets. Colours are FAS tokens.
  *
- * The first screen must fit without scrolling (fas screencheck). On short
- * stacked screens (under 720px tall, like an iPhone SE or a phone on its side)
- * the decorative hero is left out, and under 480px tall the text tightens up.
+ * The first screen must fit without scrolling. Stacked (below lg), the hero is
+ * compact and only shows when the space under the header is tall enough for it
+ * and the text (a container query on Home's region, in rem so a larger text size
+ * counts too); otherwise the decorative hero is left out. Under 480px tall the
+ * text tightens up.
  */
 export function Welcome({ navigate }: { navigate: Navigate }) {
   return (
@@ -55,7 +57,7 @@ function Hero() {
   return (
     <div
       aria-hidden="true"
-      className="relative order-first flex max-lg:[@media(max-height:719px)]:hidden min-h-[18rem] items-center justify-center overflow-hidden rounded-[2rem] bg-linear-to-r from-primary/55 to-accent-soft px-2 py-12 sm:px-4 sm:min-h-[22.5rem] lg:order-none lg:min-h-[31.25rem] lg:rounded-[2.5rem]"
+      className="relative order-first flex min-h-[13.5rem] items-center justify-center overflow-hidden rounded-[2rem] bg-linear-to-r from-primary/55 to-accent-soft px-2 py-6 sm:px-4 max-lg:[@container_tab_(max-height:36rem)]:hidden lg:order-none lg:min-h-[31.25rem] lg:rounded-[2.5rem] lg:py-12"
     >
       <div className="relative w-[94%] max-w-[22.5rem] sm:w-[86%]">
         {/* The faded card peeking out behind the first one. */}

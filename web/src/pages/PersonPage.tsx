@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { ConfirmDialog, EmptyState, PageHeader, useDocumentTitle, useToast } from "@freeappstore/sdk/ui";
+import { EmptyState, PageHeader, useDocumentTitle, useToast } from "@freeappstore/sdk/ui";
+import { ConfirmDialog } from "../components/dialogs";
 import { Initials, balanceTone } from "../components/person";
 import { PersonForm, type ProfileDraft, type ProfileErrors, draftFromPerson } from "../components/PersonForm";
 import { ActionButton, BackLink, IousPending, NavButton } from "../components/ui";

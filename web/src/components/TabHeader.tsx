@@ -50,7 +50,8 @@ export function TabPage({ title, logo, toolbar, children }: { title: string; log
       <TabHeader title={title} logo={logo} />
       <div
         data-tab-scroll=""
-        className="-mx-4 min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 [-webkit-overflow-scrolling:touch] lg:-mx-8 lg:px-8 lg:pb-8"
+        // A size container (named "tab"), so content can adapt to the height actually left under the header (Welcome).
+        className="-mx-4 min-h-0 flex-1 overflow-y-auto [container:tab/size] overscroll-contain px-4 pb-4 [-webkit-overflow-scrolling:touch] lg:-mx-8 lg:px-8 lg:pb-8"
       >
         {toolbar && (
           <div className="-mx-4 mb-3 flex flex-col gap-2 border-b border-line bg-paper px-4 py-2 lg:-mx-8 lg:px-8 [@media(min-height:500px)]:sticky [@media(min-height:500px)]:top-0 [@media(min-height:500px)]:z-10">

@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { ConfirmDialog, EmptyState, PageHeader, ProgressBar, useDocumentTitle } from "@freeappstore/sdk/ui";
+import { EmptyState, PageHeader, ProgressBar, useDocumentTitle } from "@freeappstore/sdk/ui";
+import { ConfirmDialog } from "../components/dialogs";
 import { balanceTone } from "../components/person";
 import { type IouDraft, IouForm, draftFromIou } from "../components/IouForm";
 import { ActionButton, Actions, BackLink, IousPending, NavButton } from "../components/ui";

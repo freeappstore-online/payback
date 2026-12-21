@@ -159,7 +159,10 @@ h3 {
   font-family: var(--font-display);
 }
 html { overflow-wrap: anywhere; }
-body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+/* Only the top safe area (the notch and status bar): the Shell already pads its frame, top bar, page and tab bar for
+   the bottom, left and right ones, and padding the body as well counted the home-indicator strip twice on iPhone,
+   leaving a gap above the tab bar. */
+body { padding: env(safe-area-inset-top) 0 0; }
 img, video, canvas { max-width: 100%; }
 
 /* Form fields never grow past their container. iOS Safari gives date and time
