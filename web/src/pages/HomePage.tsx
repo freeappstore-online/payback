@@ -9,8 +9,8 @@ import { dueByPerson, type PersonDue } from "../lib/reminders";
 import { ROUTES, type Navigate } from "../routes";
 import { useIous } from "../storage/useIous";
 
-/** The PayBack icon and name, the same row as People's and Settled's titles. */
-const HomeHeader = () => <TabHeader title="PayBack" logo />;
+/** The same title row as People's and Settled's. The Shell's top bar is the app's frame, so no app name here. */
+const HomeHeader = () => <TabHeader title="Overview" />;
 
 /**
  * Home: the net balance, Add IOU, and the people with something overdue or due
