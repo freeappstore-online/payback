@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PageHeader, SearchInput, useDocumentTitle } from "@freeappstore/sdk/ui";
+import { SearchIcon } from "../components/icons";
 import { PersonRows } from "../components/PeopleList";
 import { IousPending, NavButton } from "../components/ui";
 import { balancesByPerson, nameMatches, type PeopleSort, sortPeopleBy } from "../lib/balances";
@@ -36,12 +37,57 @@ function readSort(): PeopleSort {
   }
 }
 
-/** People with something open: sort, search, and an Overdue / Due soon badge on each. */
-export function PeoplePage({ navigate }: { navigate: Navigate }) {
+/** Fired by the top bar's search button; the People screen opens and focuses its search box. */
+const OPEN_SEARCH = "payback:open-people-search";
+
+/**
+ * The People tab's search button, for the Shell's top bar (its `headerActions` slot).
+ * Shown only while there's someone to search.
+ */
+export function PeopleSearchButton() {
+  return (
+    <button
+      type="button"
+      aria-label="Search people"
+      onClick={() => window.dispatchEvent(new Event(OPEN_SEARCH))}
+      // Fixed px like the Shell's own settings icon, so the top bar stays 49px at every text size.
+      className="flex h-[44px] w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-full text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+    >
+      <SearchIcon />
+    </button>
+  );
+}
+
+/**
+ * People with something open: sort, search, and an Overdue / Due soon badge on each.
+ * `onSearchable` tells App whether to show the top bar's search button.
+ */
+export function PeoplePage({ navigate, onSearchable }: { navigate: Navigate; onSearchable: (yes: boolean) => void }) {
   useDocumentTitle("People — PayBack");
   const { state, retry } = useIous();
   const [sort, setSort] = useState<PeopleSort>(readSort);
   const [query, setQuery] = useState("");
+  // Opened from the top bar's search button; with more than 6 people the box is always there.
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [focusSearch, setFocusSearch] = useState(0);
+  const searchRef = useRef<HTMLLabelElement>(null);
+  useEffect(() => {
+    const open = () => {
+      setSearchOpen(true);
+      setFocusSearch((n) => n + 1);
+    };
+    window.addEventListener(OPEN_SEARCH, open);
+    return () => window.removeEventListener(OPEN_SEARCH, open);
+  }, []);
+  // After the box renders: focus it (SearchInput takes no ref, so find its input).
+  useEffect(() => {
+    if (focusSearch) searchRef.current?.querySelector("input")?.focus();
+  }, [focusSearch]);
+  const openCount = state.status === "ready" ? state.ious.filter((i) => !i.paid).length : 0;
+  useEffect(() => {
+    onSearchable(openCount > 0);
+    return () => onSearchable(false);
+  }, [openCount, onSearchable]);
   const chooseSort = (next: PeopleSort) => {
     setSort(next);
     try {
@@ -64,7 +110,7 @@ export function PeoplePage({ navigate }: { navigate: Navigate }) {
   // Worked out fresh each time, from each IOU's reminder or payment dates and time.
   const due = dueByPerson(state.ious, new Date());
   const open = sortPeopleBy(balancesByPerson(state.ious, state.people), sort, due).filter((p) => p.openCount > 0);
-  const showSearch = open.length > SEARCH_FROM;
+  const showSearch = open.length > SEARCH_FROM || searchOpen;
   const searching = showSearch && query.trim() !== "";
   const shown = searching ? open.filter((p) => nameMatches(p.name, query)) : open;
 
@@ -108,7 +154,7 @@ export function PeoplePage({ navigate }: { navigate: Navigate }) {
         {showSearch && (
           // The label wraps SearchInput, which can't take an id. The wrapper styles add the visible focus ring it
           // lacks (outline-solid undoes its outline-none), a 44px height, and 16px text so iPhone doesn't zoom in on tap.
-          <label className="block">
+          <label ref={searchRef} className="block">
             <span className="mb-1 block text-sm font-semibold text-ink">Search people</span>
             <SearchInput
               value={query}

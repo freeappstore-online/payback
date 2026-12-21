@@ -135,7 +135,7 @@ function DueOnHome({ people, due, navigate }: { people: PersonBalance[]; due: Ma
   return (
     <section aria-labelledby="due-title" className="mt-6 [@media(max-height:700px)]:mt-4 [@media(max-height:480px)_and_(min-width:560px)]:mt-0">
       <h2 id="due-title" className="mb-2 text-lg font-semibold text-ink-strong [@media(max-height:700px)]:text-base">
-        Due soon <span className="font-normal text-muted">({people.length})</span>
+        Needs attention <span className="font-normal text-muted">({people.length})</span>
       </h2>
       {people.length === 0 ? (
         <p className="text-sm text-muted">Nothing overdue or due in the next 7 days.</p>

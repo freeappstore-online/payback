@@ -20,3 +20,10 @@ export const SettledIcon = () =>
       <path d="m8 12.5 2.7 2.7L16.5 9.5" />
     </>,
   );
+export const SearchIcon = () =>
+  icon(
+    <>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5" />
+    </>,
+  );
