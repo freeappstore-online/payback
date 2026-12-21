@@ -1,6 +1,6 @@
 import { type ChangeEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import type { ImportMode } from "@freeappstore/sdk/backup";
-import { ConfirmDialog, Modal, ProfilePage, Spinner, useToast } from "@freeappstore/sdk/ui";
+import { ConfirmDialog, Modal, ProfilePage, Spinner, useDocumentTitle, useToast } from "@freeappstore/sdk/ui";
 import { useAuth } from "@freeappstore/sdk/hooks";
 import { fas } from "../fas";
 import { RemindersControl } from "../components/Reminders";
@@ -34,6 +34,8 @@ interface CopyableBackup {
 }
 
 export function SettingsPage() {
+  // Not a tab (the top-right settings icon opens it), so it names the browser tab itself.
+  useDocumentTitle("Settings — PayBack");
   const { user } = useAuth(fas);
   const toast = useToast();
   const fileInput = useRef<HTMLInputElement>(null);

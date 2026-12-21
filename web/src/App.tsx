@@ -6,7 +6,7 @@ import { matchRoute, ROUTES } from "./routes";
 import { HomePage } from "./pages/HomePage";
 import { PeoplePage } from "./pages/PeoplePage";
 import { SettledPage } from "./pages/SettledPage";
-import { HomeIcon, PeopleIcon, SettingsIcon, SettledIcon } from "./components/icons";
+import { HomeIcon, PeopleIcon, SettledIcon } from "./components/icons";
 import type { IouDraft } from "./components/IouForm";
 import type { ProfileDraft } from "./components/PersonForm";
 import { useRouteDraft } from "./lib/useRouteDraft";
@@ -19,14 +19,14 @@ import { NotFoundPage } from "./pages/NotFoundPage";
 // One shared SDK instance (see fas.ts); re-exported for existing imports.
 export { fas };
 
-// The four bottom tabs. With an icon each and no more than four, the Shell keeps
-// them all in the bar (no menu button). Add an IOU, Person and Loan are detail
-// routes reached from buttons inside the screens.
+// The bottom tabs. With an icon each and no more than four, the Shell keeps
+// them all in the bar (no menu button). Settings isn't a tab: the Shell's
+// settings icon in the top right (always shown) opens it. Add an IOU, Person
+// and Loan are detail routes reached from buttons inside the screens.
 const NAV: NavItem[] = [
   { label: "Home", href: ROUTES.home, title: "PayBack", icon: <HomeIcon /> },
   { label: "People", href: ROUTES.people, title: "People — PayBack", icon: <PeopleIcon /> },
   { label: "Settled", href: ROUTES.settled, title: "Settled — PayBack", icon: <SettledIcon /> },
-  { label: "Settings", href: ROUTES.settings, title: "Settings — PayBack", icon: <SettingsIcon /> },
 ];
 
 const currentUrl = () => window.location.pathname + window.location.search;
