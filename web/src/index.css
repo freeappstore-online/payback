@@ -138,10 +138,17 @@
 :root[data-text="lg"] { font-size: 112.5%; }
 :root[data-text="sm"] { font-size: 87.5%; }
 
-html { min-height: 100%; background: var(--paper); }
+/* The document never scrolls, like an app: the Shell's top bar and tab bar stay put, and iOS doesn't
+   rubber-band the whole page. Content scrolls inside the page area (App.tsx) and the tabs' lists.
+   border-box keeps the safe-area padding inside the 100dvh (with viewport-fit=cover, content-box made
+   the page taller than the screen by the notch and home-indicator insets). */
+html { height: 100dvh; overflow: hidden; overscroll-behavior: none; background: var(--paper); }
 body {
   margin: 0;
-  min-height: 100dvh;
+  box-sizing: border-box;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
   background: var(--page-bg, var(--paper));
   color: var(--ink);
 }

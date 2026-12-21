@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { SearchInput, useDocumentTitle } from "@freeappstore/sdk/ui";
 import { SearchIcon } from "../components/icons";
-import { TabHeader } from "../components/TabHeader";
+import { TabPage } from "../components/TabHeader";
 import { PersonRows } from "../components/PeopleList";
 import { IousPending, NavButton } from "../components/ui";
 import { balancesByPerson, nameMatches, type PeopleSort, sortPeopleBy } from "../lib/balances";
@@ -98,13 +98,11 @@ export function PeoplePage({ navigate, onSearchable }: { navigate: Navigate; onS
     }
   };
 
-  const header = <TabHeader title="People" />;
   if (state.status !== "ready") {
     return (
-      <>
-        {header}
+      <TabPage title="People">
         <IousPending state={state} onRetry={retry} />
-      </>
+      </TabPage>
     );
   }
 
@@ -117,56 +115,56 @@ export function PeoplePage({ navigate, onSearchable }: { navigate: Navigate; onS
 
   if (open.length === 0) {
     return (
-      <>
-        {header}
+      <TabPage title="People">
         <div className="rounded-lg border border-line bg-card p-4">
           <p className="text-muted">Nobody has anything open right now.</p>
           <NavButton variant="primary" className="mt-3" href={ROUTES.addIou} onNavigate={navigate}>
             Add an IOU
           </NavButton>
         </div>
-      </>
+      </TabPage>
     );
   }
 
   return (
-    <>
-      {header}
-      {/* Sort and search stay pinned under the title row (Shell's 49px top bar + the 52px row) while the list scrolls,
-          on screens at least 500px tall. On short ones (a phone on its side) they'd leave almost no room for the list,
-          so they scroll with it; the title row stays. */}
-      <div className="-mx-4 -mt-3 mb-3 flex flex-col gap-2 border-b border-line bg-paper px-4 py-2 lg:-mx-8 lg:px-8 [@media(min-height:500px)]:sticky [@media(min-height:500px)]:top-[101px] [@media(min-height:500px)]:z-10">
-        <div className="flex items-center justify-end gap-2">
-          <label htmlFor="people-sort" className="text-sm text-muted">
-            Sort
-          </label>
-          <select
-            id="people-sort"
-            value={sort}
-            onChange={(e) => chooseSort(e.target.value as PeopleSort)}
-            className="min-h-11 w-auto! rounded-sm border border-line-strong bg-paper px-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
-          >
-            {SORTS.map((s) => (
-              <option key={s.value} value={s.value}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        {showSearch && (
-          // The label wraps SearchInput, which can't take an id. The wrapper styles add the visible focus ring it
-          // lacks (outline-solid undoes its outline-none), a 44px height, and 16px text so iPhone doesn't zoom in on tap.
-          <label ref={searchRef} className="block">
-            <span className="mb-1 block text-sm font-semibold text-ink">Search people</span>
-            <SearchInput
-              value={query}
-              onChange={setQuery}
-              placeholder="Name"
-              className="[&_input]:min-h-11 [&_input]:text-base [&_input:focus-visible]:outline-2 [&_input:focus-visible]:outline-solid [&_input:focus-visible]:outline-offset-1 [&_input:focus-visible]:outline-accent"
-            />
-          </label>
-        )}
-      </div>
+    <TabPage
+      title="People"
+      // Sort and search: pinned above the list as it scrolls (on screens at least 500px tall; see TabPage).
+      toolbar={
+        <>
+          <div className="flex items-center justify-end gap-2">
+            <label htmlFor="people-sort" className="text-sm text-muted">
+              Sort
+            </label>
+            <select
+              id="people-sort"
+              value={sort}
+              onChange={(e) => chooseSort(e.target.value as PeopleSort)}
+              className="min-h-11 w-auto! rounded-sm border border-line-strong bg-paper px-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+            >
+              {SORTS.map((s) => (
+                <option key={s.value} value={s.value}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          {showSearch && (
+            // The label wraps SearchInput, which can't take an id. The wrapper styles add the visible focus ring it
+            // lacks (outline-solid undoes its outline-none), a 44px height, and 16px text so iPhone doesn't zoom in on tap.
+            <label ref={searchRef} className="block">
+              <span className="mb-1 block text-sm font-semibold text-ink">Search people</span>
+              <SearchInput
+                value={query}
+                onChange={setQuery}
+                placeholder="Name"
+                className="[&_input]:min-h-11 [&_input]:text-base [&_input:focus-visible]:outline-2 [&_input:focus-visible]:outline-solid [&_input:focus-visible]:outline-offset-1 [&_input:focus-visible]:outline-accent"
+              />
+            </label>
+          )}
+        </>
+      }
+    >
       {searching && shown.length === 0 ? (
         <p role="status" className="rounded-lg border border-line bg-card p-4 text-muted">
           No one matches “{query.trim()}”.
@@ -174,6 +172,6 @@ export function PeoplePage({ navigate, onSearchable }: { navigate: Navigate; onS
       ) : (
         <PersonRows people={shown} due={due} navigate={navigate} />
       )}
-    </>
+    </TabPage>
   );
 }

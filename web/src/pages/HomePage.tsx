@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { PersonRows } from "../components/PeopleList";
 import { balanceTone } from "../components/person";
-import { TabHeader } from "../components/TabHeader";
+import { TabPage } from "../components/TabHeader";
 import { IousPending, NavButton } from "../components/ui";
 import { Welcome } from "../components/Welcome";
 import { balancesByPerson, formatMoney, formatSigned, type PersonBalance, sortPeopleBy, totals } from "../lib/balances";
@@ -9,8 +9,6 @@ import { dueByPerson, type PersonDue } from "../lib/reminders";
 import { ROUTES, type Navigate } from "../routes";
 import { useIous } from "../storage/useIous";
 
-/** The PayBack icon and name, the same row as People's and Settled's titles. */
-const HomeHeader = () => <TabHeader title="PayBack" logo />;
 
 /**
  * Home: the net balance, Add IOU, and the people with something overdue or due
@@ -23,10 +21,9 @@ export function HomePage({ navigate }: { navigate: Navigate }) {
 
   if (state.status !== "ready") {
     return (
-      <>
-        <HomeHeader />
+      <TabPage title="PayBack" logo>
         <IousPending state={state} onRetry={retry} />
-      </>
+      </TabPage>
     );
   }
 
@@ -35,10 +32,9 @@ export function HomePage({ navigate }: { navigate: Navigate }) {
   // First use: the Welcome screen instead of empty balances.
   if (ious.length === 0 && people.length === 0) {
     return (
-      <>
-        <HomeHeader />
+      <TabPage title="PayBack" logo>
         <Welcome navigate={navigate} />
-      </>
+      </TabPage>
     );
   }
 
@@ -48,8 +44,7 @@ export function HomePage({ navigate }: { navigate: Navigate }) {
   const duePeople = sortPeopleBy(balancesByPerson(ious, people), "urgent", due).filter((p) => due.get(p.id)?.state);
 
   return (
-    <>
-      <HomeHeader />
+    <TabPage title="PayBack" logo>
       {/* On a phone held sideways (short and wide), balance + Add IOU sit beside the due list, so the list gets the full height. */}
       <div className="[@media(max-height:480px)_and_(min-width:560px)]:grid [@media(max-height:480px)_and_(min-width:560px)]:grid-cols-2 [@media(max-height:480px)_and_(min-width:560px)]:items-start [@media(max-height:480px)_and_(min-width:560px)]:gap-4">
         <div>
@@ -83,13 +78,13 @@ export function HomePage({ navigate }: { navigate: Navigate }) {
 
         <DueOnHome people={duePeople} due={due} navigate={navigate} />
       </div>
-    </>
+    </TabPage>
   );
 }
 
 /**
  * People with something overdue or due soon, most urgent first, cut to as many
- * rows as fit above the tab bar (measured, so it follows the screen size and
+ * rows as fit in Home's region, above the tab bar (measured, so it follows the screen size and
  * text size). The rest are a tap away on the People tab.
  */
 function DueOnHome({ people, due, navigate }: { people: PersonBalance[]; due: Map<string, PersonDue>; navigate: Navigate }) {
@@ -103,27 +98,30 @@ function DueOnHome({ people, due, navigate }: { people: PersonBalance[]; due: Ma
     const measure = () => {
       const list = listRef.current;
       if (!list) return;
-      // Where the screen ends: the top of the Shell's fixed bottom tab bar, or the window's bottom (desktop).
-      const tabBar = document.querySelector("nav[data-fas-bottom-nav]");
-      const bottom = tabBar && getComputedStyle(tabBar).position === "fixed" ? tabBar.getBoundingClientRect().top : window.innerHeight;
-      const container = list.closest("main")?.firstElementChild;
-      const padBottom = container ? parseFloat(getComputedStyle(container).paddingBottom) : 16;
+      // The room is Home's own region (TabPage), which fills the space between the top bar and the tab bar.
+      const region = list.closest<HTMLElement>("[data-tab-scroll]");
+      if (!region) return;
+      const padBottom = parseFloat(getComputedStyle(region).paddingBottom);
       const firstRow = list.querySelector("li");
       const gap = 8;
       if (firstRow) rowHeight.current = firstRow.getBoundingClientRect().height + gap;
       const rowH = rowHeight.current || 80;
       const moreH = (moreRef.current?.getBoundingClientRect().height ?? 44) + 12;
-      // Measured from the page's top, so it doesn't matter where the page is scrolled.
-      const top = list.getBoundingClientRect().top + window.scrollY;
-      const room = bottom + window.scrollY - top - padBottom;
+      // Measured from the region's top, so it doesn't matter where it's scrolled.
+      const top = list.getBoundingClientRect().top - region.getBoundingClientRect().top + region.scrollTop;
+      const room = region.clientHeight - padBottom - top;
       const all = Math.floor((room + gap) / rowH);
       setFit(all >= people.length ? people.length : Math.max(0, Math.floor((room - moreH + gap) / rowH)));
     };
     measure();
     window.addEventListener("resize", measure);
-    // Text size changes don't resize the window; watch the page's own size too.
+    // The region resizes with the screen; its content resizes with the text size.
     const observer = new ResizeObserver(measure);
-    observer.observe(document.documentElement);
+    const region = listRef.current?.closest("[data-tab-scroll]");
+    if (region) {
+      observer.observe(region);
+      if (region.firstElementChild) observer.observe(region.firstElementChild);
+    }
     return () => {
       window.removeEventListener("resize", measure);
       observer.disconnect();

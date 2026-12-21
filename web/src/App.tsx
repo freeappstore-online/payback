@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type NavItem, Shell } from "@freeappstore/sdk/ui";
 import { fas } from "./fas";
 import { startReminderSync } from "./storage/pushReminders";
@@ -30,6 +30,61 @@ const NAV: NavItem[] = [
 ];
 
 const currentUrl = () => window.location.pathname + window.location.search;
+
+/** Home, People and Settled: fixed columns whose own lists scroll (see TabPage). */
+const TAB_PAGES = new Set(["home", "people", "settled"]);
+
+/**
+ * The page area's height: exactly the space between the Shell's top bar (and
+ * offline banner, when shown) and its fixed bottom tab bar, or the bottom of the
+ * window from 1024px up, where the tabs are in the top bar. Measured, so safe
+ * areas, landscape and text size are all accounted for. The document itself never
+ * scrolls (index.css); this area does, for the longer screens (forms, Settings).
+ */
+function usePageArea(url: string) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState<number>();
+  useLayoutEffect(() => {
+    const measure = () => {
+      const el = ref.current;
+      if (!el) return;
+      const tabBar = document.querySelector("nav[data-fas-bottom-nav]");
+      const body = document.body;
+      // The Shell's frame reserves room at its bottom for the tab bar (padding, a little more than the bar itself);
+      // stop there too, so the frame is never taller than the screen.
+      const frame = el.closest("main")?.parentElement;
+      const framePad = frame ? parseFloat(getComputedStyle(frame).paddingBottom) : 0;
+      let bottom = body.getBoundingClientRect().bottom - parseFloat(getComputedStyle(body).paddingBottom) - framePad;
+      if (tabBar && getComputedStyle(tabBar).position === "fixed") bottom = Math.min(bottom, tabBar.getBoundingClientRect().top);
+      setHeight(Math.max(0, Math.floor(bottom - el.getBoundingClientRect().top)));
+    };
+    measure();
+    // The offline banner appears above the page area without resizing anything, so also re-measure on connection changes.
+    const later = () => requestAnimationFrame(measure);
+    window.addEventListener("resize", measure);
+    window.addEventListener("online", later);
+    window.addEventListener("offline", later);
+    // The Shell's frame changes size as it sets up its bottom tab bar (its padding makes room for it) and as the
+    // header or offline banner change, so watch those too, and measure again once the first frame is drawn.
+    const observer = new ResizeObserver(measure);
+    observer.observe(document.body);
+    const main = ref.current?.closest("main");
+    for (const el of [document.querySelector("header"), main, main?.parentElement]) if (el) observer.observe(el);
+    const first = requestAnimationFrame(measure);
+    return () => {
+      window.removeEventListener("resize", measure);
+      window.removeEventListener("online", later);
+      window.removeEventListener("offline", later);
+      cancelAnimationFrame(first);
+      observer.disconnect();
+    };
+  }, []);
+  // A new screen starts at its top (the area is shared by every screen).
+  useLayoutEffect(() => {
+    if (ref.current) ref.current.scrollTop = 0;
+  }, [url]);
+  return { ref, height };
+}
 
 export default function App() {
   const [url, setUrl] = useState(currentUrl);
@@ -65,6 +120,8 @@ export default function App() {
   };
 
   const route = matchRoute(url.split("?")[0]);
+  const area = usePageArea(url);
+  const tab = TAB_PAGES.has(route.page);
 
   return (
     <Shell
@@ -85,8 +142,17 @@ export default function App() {
       // No "PayBack · payback.freeappstore.online" strip at the bottom of the installed app.
       statusBar={false}
     >
-      {/* Pages read best in a narrow column; the Welcome screen (data-wide) needs room for text and hero side by side. */}
-      <div className="mx-auto w-full max-w-3xl p-4 has-[[data-wide]]:max-w-6xl lg:p-8">
+      {/* The page area: fills the space between the bars and scrolls on its own (the document never does).
+          Inline style: the height is measured at run time. */}
+      <div
+        ref={area.ref}
+        data-page-area=""
+        className="overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch]"
+        style={area.height === undefined ? undefined : { height: area.height }}
+      >
+      {/* Pages read best in a narrow column; the Welcome screen (data-wide) needs room for text and hero side by side.
+          The tabs fill the area exactly, with their own scrolling list; other screens scroll the area. */}
+      <div className={`mx-auto w-full max-w-3xl px-4 pt-4 has-[[data-wide]]:max-w-6xl lg:px-8 lg:pt-8 ${tab ? "h-full" : "pb-4 lg:pb-8"}`}>
         {route.page === "home" && <HomePage key={url} navigate={navigate} />}
         {route.page === "people" && <PeoplePage key={url} navigate={navigate} onSearchable={setPeopleSearchable} />}
         {route.page === "settled" && <SettledPage key={url} navigate={navigate} />}
@@ -95,6 +161,7 @@ export default function App() {
         {route.page === "loan" && <LoanPage key={route.id} id={route.id} navigate={navigate} edit={loanEditFor(route.id)} />}
         {route.page === "settings" && <SettingsPage />}
         {route.page === "notFound" && <NotFoundPage navigate={navigate} />}
+      </div>
       </div>
     </Shell>
   );
