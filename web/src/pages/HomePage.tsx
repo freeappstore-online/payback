@@ -1,22 +1,16 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { PageHeader } from "@freeappstore/sdk/ui";
 import { PersonRows } from "../components/PeopleList";
 import { balanceTone } from "../components/person";
-import { IousPending, NavButton, VisuallyHidden } from "../components/ui";
+import { TabHeader } from "../components/TabHeader";
+import { IousPending, NavButton } from "../components/ui";
 import { Welcome } from "../components/Welcome";
 import { balancesByPerson, formatMoney, formatSigned, type PersonBalance, sortPeopleBy, totals } from "../lib/balances";
 import { dueByPerson, type PersonDue } from "../lib/reminders";
 import { ROUTES, type Navigate } from "../routes";
 import { useIous } from "../storage/useIous";
 
-/** The bottom tab bar names the screen; keep the h1 for screen readers and Shell's focus-on-navigate. */
-function HomeHeader() {
-  return (
-    <VisuallyHidden>
-      <PageHeader title="PayBack" />
-    </VisuallyHidden>
-  );
-}
+/** The PayBack icon and name, the same row as People's and Settled's titles. */
+const HomeHeader = () => <TabHeader title="PayBack" logo />;
 
 /**
  * Home: the net balance, Add IOU, and the people with something overdue or due
@@ -59,23 +53,27 @@ export function HomePage({ navigate }: { navigate: Navigate }) {
       {/* On a phone held sideways (short and wide), balance + Add IOU sit beside the due list, so the list gets the full height. */}
       <div className="[@media(max-height:480px)_and_(min-width:560px)]:grid [@media(max-height:480px)_and_(min-width:560px)]:grid-cols-2 [@media(max-height:480px)_and_(min-width:560px)]:items-start [@media(max-height:480px)_and_(min-width:560px)]:gap-4">
         <div>
-          {/* Tighter on short screens (under 700px tall), so a due person or two still fits on a small phone. */}
-          <section aria-labelledby="net-label" className="rounded-lg border border-line bg-card p-5 shadow-sm [@media(max-height:700px)]:p-4">
-            <h2 id="net-label" className="text-lg font-semibold text-muted [@media(max-height:700px)]:text-base">
-              Net balance
-            </h2>
-            {/* One line, never split mid-number; at very large text it shrinks to fit the screen width. */}
-            <p className={`mt-1 text-[min(2.25rem,12vw)] font-bold whitespace-nowrap ${balanceTone(net)} [@media(max-height:700px)]:text-[min(1.875rem,10vw)]`}>
-              {formatSigned(net)}
-            </p>
-            <div className="mt-4 flex flex-wrap gap-2 [@media(max-height:700px)]:mt-2">
+          {/* Tighter on short screens (under 700px tall), so a due person or two still fits on a small phone. Spacing is in px:
+              it stays the same at large text sizes, so the bigger text still leaves room for the list. */}
+          <section aria-labelledby="net-label" className="rounded-lg border border-line bg-card p-[20px] shadow-sm [@media(max-height:700px)]:p-[16px] [@media(max-height:480px)]:p-[12px]">
+            {/* On short screens (a small phone, or any phone on its side), the label and the amount share one line. */}
+            <div className="[@media(max-height:700px)]:flex [@media(max-height:700px)]:flex-wrap [@media(max-height:700px)]:items-baseline [@media(max-height:700px)]:gap-x-3">
+              <h2 id="net-label" className="text-lg font-semibold text-muted [@media(max-height:700px)]:text-base">
+                Net balance
+              </h2>
+              {/* One line, never split mid-number; at very large text it shrinks to fit the screen width. */}
+              <p className={`mt-1 text-[min(2.25rem,12vw)] font-bold whitespace-nowrap ${balanceTone(net)} [@media(max-height:700px)]:text-[min(1.875rem,10vw)] [@media(max-height:700px)]:mt-0 [@media(max-height:480px)]:text-[min(1.5rem,8vw)]`}>
+                {formatSigned(net)}
+              </p>
+            </div>
+            <div className="mt-[16px] flex flex-wrap gap-[8px] [@media(max-height:700px)]:mt-[8px] [@media(max-height:480px)]:mt-[6px]">
               <span className="rounded-full bg-success-soft px-3 py-1 text-sm font-semibold text-success">Owed to me {formatMoney(owedToMe)}</span>
               <span className="rounded-full bg-danger-soft px-3 py-1 text-sm font-semibold text-danger">I owe {formatMoney(iOwe)}</span>
             </div>
           </section>
 
           {/* One way in: the form asks who owes whom. */}
-          <NavButton variant="primary" href={ROUTES.addIou} onNavigate={navigate} className="mt-4 min-h-12 w-full gap-2 text-base [@media(max-height:700px)]:mt-3">
+          <NavButton variant="primary" href={ROUTES.addIou} onNavigate={navigate} className="mt-[16px] min-h-12 w-full gap-2 text-base [@media(max-height:700px)]:mt-[8px]">
             <span aria-hidden="true" className="text-xl leading-none">
               +
             </span>
@@ -133,8 +131,8 @@ function DueOnHome({ people, due, navigate }: { people: PersonBalance[]; due: Ma
   }, [people.length]);
 
   return (
-    <section aria-labelledby="due-title" className="mt-6 [@media(max-height:700px)]:mt-4 [@media(max-height:480px)_and_(min-width:560px)]:mt-0">
-      <h2 id="due-title" className="mb-2 text-lg font-semibold text-ink-strong [@media(max-height:700px)]:text-base">
+    <section aria-labelledby="due-title" className="mt-[24px] [@media(max-height:700px)]:mt-[12px] [@media(max-height:480px)_and_(min-width:560px)]:mt-0">
+      <h2 id="due-title" className="mb-[8px] text-lg font-semibold text-ink-strong [@media(max-height:700px)]:text-base">
         Needs attention <span className="font-normal text-muted">({people.length})</span>
       </h2>
       {people.length === 0 ? (
@@ -146,7 +144,7 @@ function DueOnHome({ people, due, navigate }: { people: PersonBalance[]; due: Ma
             <PersonRows people={people.slice(0, fit)} due={due} navigate={navigate} />
           </div>
           {fit < people.length && (
-            <div ref={moreRef} className="mt-3">
+            <div ref={moreRef} className="mt-[12px]">
               <NavButton href={`${ROUTES.people}?sort=urgent`} onNavigate={navigate} className="w-full">
                 See all due ({people.length})
               </NavButton>

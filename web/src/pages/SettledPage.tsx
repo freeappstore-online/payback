@@ -1,4 +1,5 @@
-import { PageHeader, useDocumentTitle } from "@freeappstore/sdk/ui";
+import { useDocumentTitle } from "@freeappstore/sdk/ui";
+import { TabHeader } from "../components/TabHeader";
 import { PersonRows } from "../components/PeopleList";
 import { IousPending } from "../components/ui";
 import { balancesByPerson, lastSettledByPerson, sortBySettled } from "../lib/balances";
@@ -9,7 +10,7 @@ import { useIous } from "../storage/useIous";
 export function SettledPage({ navigate }: { navigate: Navigate }) {
   useDocumentTitle("Settled — PayBack");
   const { state, retry } = useIous();
-  const header = <PageHeader title="Settled up" />;
+  const header = <TabHeader title="Settled" />;
   if (state.status !== "ready") {
     return (
       <>

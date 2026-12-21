@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { PageHeader, SearchInput, useDocumentTitle } from "@freeappstore/sdk/ui";
+import { SearchInput, useDocumentTitle } from "@freeappstore/sdk/ui";
 import { SearchIcon } from "../components/icons";
+import { TabHeader } from "../components/TabHeader";
 import { PersonRows } from "../components/PeopleList";
 import { IousPending, NavButton } from "../components/ui";
 import { balancesByPerson, nameMatches, type PeopleSort, sortPeopleBy } from "../lib/balances";
@@ -97,7 +98,7 @@ export function PeoplePage({ navigate, onSearchable }: { navigate: Navigate; onS
     }
   };
 
-  const header = <PageHeader title="People" />;
+  const header = <TabHeader title="People" />;
   if (state.status !== "ready") {
     return (
       <>
@@ -131,9 +132,10 @@ export function PeoplePage({ navigate, onSearchable }: { navigate: Navigate; onS
   return (
     <>
       {header}
-      {/* Sort and search stay pinned under the Shell's top bar (a fixed 49px) while the list scrolls, on screens
-          at least 500px tall. On short ones (a phone on its side) they'd leave almost no room for the list, so they scroll with it. */}
-      <div className="-mx-4 mb-3 flex flex-col gap-2 border-b border-line bg-paper px-4 py-2 lg:-mx-8 lg:px-8 [@media(min-height:500px)]:sticky [@media(min-height:500px)]:top-[49px] [@media(min-height:500px)]:z-10">
+      {/* Sort and search stay pinned under the title row (Shell's 49px top bar + the 52px row) while the list scrolls,
+          on screens at least 500px tall. On short ones (a phone on its side) they'd leave almost no room for the list,
+          so they scroll with it; the title row stays. */}
+      <div className="-mx-4 -mt-3 mb-3 flex flex-col gap-2 border-b border-line bg-paper px-4 py-2 lg:-mx-8 lg:px-8 [@media(min-height:500px)]:sticky [@media(min-height:500px)]:top-[101px] [@media(min-height:500px)]:z-10">
         <div className="flex items-center justify-end gap-2">
           <label htmlFor="people-sort" className="text-sm text-muted">
             Sort
