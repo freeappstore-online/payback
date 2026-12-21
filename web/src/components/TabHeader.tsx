@@ -3,15 +3,21 @@ import { PageHeader } from "@freeappstore/sdk/ui";
 import { VisuallyHidden } from "./ui";
 
 /**
- * The title row at the top of Home, People and Settled, in page content (the
- * Shell's top bar has no title slot). It sits at the top of TabPage's column,
- * above the part that scrolls, so it never moves.
+ * The large title under the Shell's top bar on Home, People and Settled, in page
+ * content (the Shell's top bar has no title slot). With the top bar's own
+ * background (bg-panel), no gap and no shadow, the two read as one iOS-style
+ * large-title header; the divider is under this row. (The Shell's 1px line under
+ * its bar stays: it has no option to drop it.) It sits at the top of TabPage's
+ * column, above the part that scrolls, so it never moves.
+ *
+ * It spans the whole page area (50cqw: the area is a size container), not just
+ * the centred column, so on a wide screen it lines up with the full-width top bar;
+ * the padding keeps the title in line with the column's content.
  *
  * The page's one h1 is the SDK's PageHeader, kept for screen readers and for
  * Shell's focus-on-navigate; it's visually hidden so the title shows once, in
  * this row, the same at every screen size. The visible row repeats it, so it's
- * hidden from screen readers. 52px tall (40px on short screens, like a phone on
- * its side); spacing is in px so it doesn't grow with the text size.
+ * hidden from screen readers. The title grows with the text size, like iOS large titles.
  */
 export function TabHeader({ title, logo = false }: { title: string; logo?: boolean }) {
   return (
@@ -21,16 +27,15 @@ export function TabHeader({ title, logo = false }: { title: string; logo?: boole
       </VisuallyHidden>
       <div
         aria-hidden="true"
-        className="-mx-4 -mt-4 flex h-[52px] shrink-0 items-center gap-2 border-b border-line bg-paper px-4 lg:-mx-8 lg:-mt-8 lg:px-8 [@media(max-height:480px)]:h-[40px]"
+        className="-mt-4 mx-[calc(50%-50cqw)] flex min-h-[56px] shrink-0 items-center gap-[10px] border-b border-line bg-panel px-[calc(50cqw-50%)] py-[6px] text-[1.75rem] lg:-mt-8 [@media(max-height:480px)]:min-h-[44px] [@media(max-height:480px)]:py-[4px] [@media(max-height:480px)]:text-[1.375rem]"
       >
-        {logo && <img src="/icon.svg" alt="" className="size-7 shrink-0 [@media(max-height:480px)]:size-6" />}
+        {logo && <img src="/icon.svg" alt="" className="size-[1.1em] shrink-0" />}
         {/* The heading font (h1 to h3 get it from index.css; this row isn't a heading). */}
-        <span className="font-(family-name:--font-display) whitespace-nowrap text-xl font-bold leading-none text-ink-strong">{title}</span>
+        <span className="font-(family-name:--font-display) whitespace-nowrap font-bold leading-tight text-ink-strong">{title}</span>
       </div>
     </>
   );
 }
-
 
 /**
  * A tab's screen as a fixed column filling the page area: the title row, then

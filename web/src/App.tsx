@@ -143,11 +143,11 @@ export default function App() {
       statusBar={false}
     >
       {/* The page area: fills the space between the bars and scrolls on its own (the document never does).
-          Inline style: the height is measured at run time. */}
+          A size container, so the tabs' title row can span its full width. Inline style: the height is measured at run time. */}
       <div
         ref={area.ref}
         data-page-area=""
-        className="overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch]"
+        className="@container overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch]"
         style={area.height === undefined ? undefined : { height: area.height }}
       >
       {/* Pages read best in a narrow column; the Welcome screen (data-wide) needs room for text and hero side by side.
