@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { type NavItem, Shell } from "@freeappstore/sdk/ui";
 import { fas } from "./fas";
 import { startReminderSync } from "./storage/pushReminders";
@@ -40,14 +40,18 @@ const TAB_PAGES = new Set(["home", "people", "settled", "addIou"]);
  * window from 1024px up, where the tabs are in the top bar. Measured, so safe
  * areas, landscape and text size are all accounted for. The document itself never
  * scrolls (index.css); this area does, for the longer screens (forms, Settings).
+ *
+ * Measuring starts when the area itself appears, not when App does: Shell shows its
+ * own "Loading..." screen first (while it checks for a sign-in), and the area only
+ * exists after that. Starting at App's mount left the area unmeasured, and a tab
+ * squeezed to a thin strip, whenever that check outlasted the first frame.
  */
 function usePageArea(url: string) {
-  const ref = useRef<HTMLDivElement>(null);
+  const [el, ref] = useState<HTMLDivElement | null>(null);
   const [height, setHeight] = useState<number>();
   useLayoutEffect(() => {
+    if (!el) return;
     const measure = () => {
-      const el = ref.current;
-      if (!el) return;
       const tabBar = document.querySelector("nav[data-fas-bottom-nav]");
       const body = document.body;
       // The Shell's frame reserves room at its bottom for the tab bar (padding, a little more than the bar itself);
@@ -68,7 +72,7 @@ function usePageArea(url: string) {
     // header or offline banner change, so watch those too, and measure again once the first frame is drawn.
     const observer = new ResizeObserver(measure);
     observer.observe(document.body);
-    const main = ref.current?.closest("main");
+    const main = el.closest("main");
     for (const el of [document.querySelector("header"), main, main?.parentElement]) if (el) observer.observe(el);
     const first = requestAnimationFrame(measure);
     return () => {
@@ -78,11 +82,11 @@ function usePageArea(url: string) {
       cancelAnimationFrame(first);
       observer.disconnect();
     };
-  }, []);
+  }, [el]);
   // A new screen starts at its top (the area is shared by every screen).
   useLayoutEffect(() => {
-    if (ref.current) ref.current.scrollTop = 0;
-  }, [url]);
+    if (el) el.scrollTop = 0;
+  }, [el, url]);
   return { ref, height };
 }
 
