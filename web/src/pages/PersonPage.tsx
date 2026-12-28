@@ -1,9 +1,11 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { EmptyState, PageHeader, useDocumentTitle, useToast } from "@freeappstore/sdk/ui";
+import { EmptyState, useDocumentTitle, useToast } from "@freeappstore/sdk/ui";
 import { ConfirmDialog } from "../components/dialogs";
 import { Initials, balanceTone } from "../components/person";
 import { PersonForm, type ProfileDraft, type ProfileErrors, draftFromPerson } from "../components/PersonForm";
-import { ActionButton, BackLink, IousPending, NavButton } from "../components/ui";
+import { ActionButton, IousPending, NavButton } from "../components/ui";
+import { FormButtons } from "../components/IouForm";
+import { TabPage } from "../components/TabHeader";
 import {
   formatDate,
   formatMoney,
@@ -32,8 +34,11 @@ interface PendingMerge {
   edits: PersonProfile;
 }
 
+const PROFILE_FORM_ID = "profile-form";
+
 export function PersonPage({ id, navigate, edit }: { id: string; navigate: Navigate; edit: RouteDraft<ProfileDraft> }) {
   const toast = useToast();
+  const toPeople = { href: ROUTES.people, to: "People", onNavigate: navigate };
   const { state, reload, retry } = useIous();
   const save = useIouSaver(reload);
   const [toDelete, setToDelete] = useState<Iou | null>(null);
@@ -66,17 +71,15 @@ export function PersonPage({ id, navigate, edit }: { id: string; navigate: Navig
 
   if (state.status !== "ready") {
     return (
-      <>
-        <PageHeader title="Person" />
+      <TabPage title="Person" back={toPeople}>
         <IousPending state={state} onRetry={retry} />
-      </>
+      </TabPage>
     );
   }
 
   if (!person) {
     return (
-      <>
-        <PageHeader title="Person not found" />
+      <TabPage title="Person not found" back={toPeople}>
         <EmptyState
           title="We couldn't find this person"
           message="They may have been merged into someone else, or the link may be wrong."
@@ -86,7 +89,7 @@ export function PersonPage({ id, navigate, edit }: { id: string; navigate: Navig
             </NavButton>
           }
         />
-      </>
+      </TabPage>
     );
   }
 
@@ -203,31 +206,26 @@ export function PersonPage({ id, navigate, edit }: { id: string; navigate: Navig
 
   const { net } = totals(ious);
   const addHref = `${ROUTES.addIou}?personId=${encodeURIComponent(person.id)}`;
-  const header = (
-    <>
-      <BackLink href={ROUTES.people} to="People" onNavigate={navigate} />
-      <PageHeader
-        title={
-          <span className="flex min-w-0 items-center gap-3">
-            <Initials name={person.name} balance={net} size="lg" />
-            <span className="min-w-0 [overflow-wrap:anywhere]">{person.name}</span>
-          </span>
-        }
-      />
-    </>
-  );
+  // The title row: back to People, their initials and name.
+  const page = { title: person.name, back: toPeople, icon: <Initials name={person.name} balance={net} /> };
 
   if (edit.draft) {
     const moving = state.ious.filter((i) => i.personId === person.id).length;
     return (
-      <>
-        {header}
+      <TabPage
+        {...page}
+        // Back leaves the edit without saving, like Cancel, to their page.
+        back={{ href: ROUTES.person(person.id), to: person.name, onNavigate: stopEditing }}
+        footer={
+          <FormButtons formId={PROFILE_FORM_ID} submitLabel="Save profile">
+            <ActionButton onClick={stopEditing}>Cancel</ActionButton>
+          </FormButtons>
+        }
+      >
         <h2 id="profile-heading" tabIndex={-1} className="mb-3 text-lg font-semibold text-ink-strong focus:outline-none">
           Edit profile
         </h2>
-        <PersonForm draft={edit.draft} setDraft={edit.update} onSave={saveProfile}>
-          <ActionButton onClick={stopEditing}>Cancel</ActionButton>
-        </PersonForm>
+        <PersonForm draft={edit.draft} setDraft={edit.update} onSave={saveProfile} formId={PROFILE_FORM_ID} />
         <ConfirmDialog
           open={pendingMerge !== null}
           title={pendingMerge ? `Merge with ${pendingMerge.other.name}?` : ""}
@@ -240,7 +238,7 @@ export function PersonPage({ id, navigate, edit }: { id: string; navigate: Navig
           onConfirm={() => void confirmMerge()}
           onCancel={() => setPendingMerge(null)}
         />
-      </>
+      </TabPage>
     );
   }
 
@@ -260,8 +258,7 @@ export function PersonPage({ id, navigate, edit }: { id: string; navigate: Navig
   const hasDetails = person.nickname || person.phone || person.email || person.note;
 
   return (
-    <>
-      {header}
+    <TabPage {...page}>
 
       <section aria-labelledby="profile-title" className="rounded-lg border border-line bg-card p-5 shadow-sm">
         <h2 id="profile-title" className="text-lg font-semibold text-ink-strong">
@@ -426,7 +423,7 @@ export function PersonPage({ id, navigate, edit }: { id: string; navigate: Navig
         onConfirm={() => void deleteThisPerson()}
         onCancel={() => setConfirmingDeletePerson(false)}
       />
-    </>
+    </TabPage>
   );
 }
 

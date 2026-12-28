@@ -15,13 +15,16 @@ import { useIous } from "../storage/useIous";
  * within 7 days. Only as many people show as fit on the screen, so Home never
  * scrolls; "See all due" opens the People tab sorted Most urgent.
  */
+/** Home's title row: the app icon before "PayBack", sized with the title text. */
+const appIcon = <img src="/icon.svg" alt="" className="size-[1.1em] shrink-0" />;
+
 export function HomePage({ navigate }: { navigate: Navigate }) {
   // Read fresh on every visit to Home; totals are always derived, never stored.
   const { state, retry } = useIous();
 
   if (state.status !== "ready") {
     return (
-      <TabPage title="PayBack" logo>
+      <TabPage title="PayBack" icon={appIcon}>
         <IousPending state={state} onRetry={retry} />
       </TabPage>
     );
@@ -32,7 +35,7 @@ export function HomePage({ navigate }: { navigate: Navigate }) {
   // First use: the Welcome screen instead of empty balances.
   if (ious.length === 0 && people.length === 0) {
     return (
-      <TabPage title="PayBack" logo>
+      <TabPage title="PayBack" icon={appIcon}>
         <Welcome navigate={navigate} />
       </TabPage>
     );
@@ -44,7 +47,7 @@ export function HomePage({ navigate }: { navigate: Navigate }) {
   const duePeople = sortPeopleBy(balancesByPerson(ious, people), "urgent", due).filter((p) => due.get(p.id)?.state);
 
   return (
-    <TabPage title="PayBack" logo>
+    <TabPage title="PayBack" icon={appIcon}>
       {/* On a phone held sideways (short and wide), balance + Add IOU sit beside the due list, so the list gets the full height. */}
       <div className="[@media(max-height:480px)_and_(min-width:560px)]:grid [@media(max-height:480px)_and_(min-width:560px)]:grid-cols-2 [@media(max-height:480px)_and_(min-width:560px)]:items-start [@media(max-height:480px)_and_(min-width:560px)]:gap-4">
         <div>
@@ -83,50 +86,82 @@ export function HomePage({ navigate }: { navigate: Navigate }) {
 }
 
 /**
+ * The bottom of the room Home's list can use: the end of Home's region (TabPage, which
+ * ends at the tab bar) less its bottom padding, and never below the top of the tab bar
+ * itself, in case the region was measured before the bar settled (iPhone safe areas).
+ */
+function roomBottom(region: HTMLElement) {
+  const rect = region.getBoundingClientRect();
+  let bottom = rect.top + region.clientHeight - parseFloat(getComputedStyle(region).paddingBottom);
+  const tabBar = document.querySelector("nav[data-fas-bottom-nav]");
+  if (tabBar && getComputedStyle(tabBar).position === "fixed") bottom = Math.min(bottom, tabBar.getBoundingClientRect().top);
+  return bottom;
+}
+
+/**
  * People with something overdue or due soon, most urgent first, cut to as many
- * rows as fit in Home's region, above the tab bar (measured, so it follows the screen size and
- * text size). The rest are a tap away on the People tab.
+ * rows as fit fully in Home's region, above the tab bar, with "See all due" under
+ * them (also fully in view). Never a row cut in half: measured, then checked after
+ * every render, so it follows the screen size, rotation and text size. The rest are
+ * a tap away on the People tab.
  */
 function DueOnHome({ people, due, navigate }: { people: PersonBalance[]; due: Map<string, PersonDue>; navigate: Navigate }) {
   const listRef = useRef<HTMLDivElement>(null);
   const moreRef = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState(people.length);
-  // A row's height, kept from the first measurement so the list can drop to zero rows and still be measured.
-  const rowHeight = useRef(0);
+  // The tallest row seen (plus the gap), so the list can drop to zero rows and still be measured. Rows can differ
+  // (a long name wraps); the tallest keeps the estimate on the safe side. Forgotten when the width or text size changes.
+  const rowHeight = useRef({ height: 0, key: "" });
 
   useLayoutEffect(() => {
     const measure = () => {
       const list = listRef.current;
-      if (!list) return;
-      // The room is Home's own region (TabPage), which fills the space between the top bar and the tab bar.
-      const region = list.closest<HTMLElement>("[data-tab-scroll]");
-      if (!region) return;
-      const padBottom = parseFloat(getComputedStyle(region).paddingBottom);
-      const firstRow = list.querySelector("li");
+      const region = list?.closest<HTMLElement>("[data-tab-scroll]");
+      if (!list || !region) return;
       const gap = 8;
-      if (firstRow) rowHeight.current = firstRow.getBoundingClientRect().height + gap;
-      const rowH = rowHeight.current || 80;
+      const key = `${region.clientWidth}|${getComputedStyle(document.documentElement).fontSize}`;
+      if (rowHeight.current.key !== key) rowHeight.current = { height: 0, key };
+      for (const row of Array.from(list.querySelectorAll("li"))) {
+        rowHeight.current.height = Math.max(rowHeight.current.height, row.getBoundingClientRect().height + gap);
+      }
+      const rowH = rowHeight.current.height || 80;
       const moreH = (moreRef.current?.getBoundingClientRect().height ?? 44) + 12;
-      // Measured from the region's top, so it doesn't matter where it's scrolled.
-      const top = list.getBoundingClientRect().top - region.getBoundingClientRect().top + region.scrollTop;
-      const room = region.clientHeight - padBottom - top;
+      const room = roomBottom(region) - list.getBoundingClientRect().top;
       const all = Math.floor((room + gap) / rowH);
       setFit(all >= people.length ? people.length : Math.max(0, Math.floor((room - moreH + gap) / rowH)));
     };
     measure();
     window.addEventListener("resize", measure);
-    // The region resizes with the screen; its content resizes with the text size.
+    // The region resizes with the screen; its content resizes with the text size; the tab bar settles on iPhone.
     const observer = new ResizeObserver(measure);
     const region = listRef.current?.closest("[data-tab-scroll]");
     if (region) {
       observer.observe(region);
       if (region.firstElementChild) observer.observe(region.firstElementChild);
     }
+    const tabBar = document.querySelector("nav[data-fas-bottom-nav]");
+    if (tabBar) observer.observe(tabBar, { box: "border-box" });
     return () => {
       window.removeEventListener("resize", measure);
       observer.disconnect();
     };
   }, [people.length]);
+
+  // The check after every render, before it's painted: if the last row or "See all due" still reaches past the room
+  // (a taller row than any measured so far), drop a row and check again.
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    const region = list?.closest<HTMLElement>("[data-tab-scroll]");
+    if (!list || !region || fit === 0) return;
+    const bottom = roomBottom(region);
+    const rows = list.querySelectorAll("li");
+    const lastRow = rows[rows.length - 1]?.getBoundingClientRect().bottom ?? 0;
+    const more = moreRef.current?.getBoundingClientRect().bottom ?? 0;
+    if (Math.max(lastRow, more) > bottom + 0.5) {
+      for (const row of Array.from(rows)) rowHeight.current.height = Math.max(rowHeight.current.height, row.getBoundingClientRect().height + 8);
+      setFit((n) => Math.max(0, n - 1));
+    }
+  });
 
   return (
     <section aria-labelledby="due-title" className="mt-[24px] [@media(max-height:700px)]:mt-[12px] [@media(max-height:480px)_and_(min-width:560px)]:mt-0">

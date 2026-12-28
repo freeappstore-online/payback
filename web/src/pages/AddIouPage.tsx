@@ -1,5 +1,5 @@
 import { useDocumentTitle, useToast } from "@freeappstore/sdk/ui";
-import { type IouDraft, IouForm, sameAmount } from "../components/IouForm";
+import { FormButtons, type IouDraft, IouForm, sameAmount } from "../components/IouForm";
 import { DEFAULT_REMIND_AT } from "../types/iou";
 import { TabPage } from "../components/TabHeader";
 import { IousPending, NavButton } from "../components/ui";
@@ -36,6 +36,8 @@ export function applyPreset(draft: IouDraft, url: string): IouDraft {
   return next;
 }
 
+const FORM_ID = "add-iou-form";
+
 export function AddIouPage({
   navigate,
   draft,
@@ -45,7 +47,7 @@ export function AddIouPage({
   draft: IouDraft;
   setDraft: (update: (d: IouDraft) => IouDraft) => void;
 }) {
-  useDocumentTitle("Add an IOU — PayBack");
+  useDocumentTitle("Add IOU — PayBack");
   const toast = useToast();
   const { state, reload, retry } = useIous();
 
@@ -76,22 +78,37 @@ export function AddIouPage({
     navigate(ROUTES.home);
   };
 
+  // Back returns to the person this IOU was started from (their page's Add IOU button), otherwise Home.
+  // Unlike Cancel, it keeps what was typed, like leaving for any other screen.
+  const fromId = new URLSearchParams(window.location.search).get("personId");
+  const from = fromId && state.status === "ready" ? state.people.find((p) => p.id === fromId) : undefined;
+  const back = from ? { href: ROUTES.person(from.id), to: from.name, onNavigate: navigate } : { href: ROUTES.home, to: "Home", onNavigate: navigate };
+  const ready = state.status === "ready";
+
   return (
-    <TabPage title="Add an IOU">
+    <TabPage
+      title="Add IOU"
+      back={back}
+      footer={
+        ready && (
+          <FormButtons formId={FORM_ID} submitLabel="Save IOU">
+            <NavButton
+              href={ROUTES.home}
+              onNavigate={(href) => {
+                setDraft(() => emptyDraft());
+                navigate(href);
+              }}
+            >
+              Cancel
+            </NavButton>
+          </FormButtons>
+        )
+      }
+    >
       {state.status !== "ready" ? (
         <IousPending state={state} onRetry={retry} />
       ) : (
-        <IouForm draft={draft} setDraft={setDraft} people={state.people} onSave={save} submitLabel="Save IOU">
-          <NavButton
-            href={ROUTES.home}
-            onNavigate={(href) => {
-              setDraft(() => emptyDraft());
-              navigate(href);
-            }}
-          >
-            Cancel
-          </NavButton>
-        </IouForm>
+        <IouForm draft={draft} setDraft={setDraft} people={state.people} onSave={save} formId={FORM_ID} />
       )}
     </TabPage>
   );

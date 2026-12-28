@@ -33,18 +33,20 @@ const inputClass =
 /**
  * Edit a person's name, nickname, phone, email and note. `onSave` runs only
  * after the checks pass. It may return an error to show on a field (like a name
- * clash), which also moves focus there.
+ * clash), which also moves focus there. Save and Cancel are FormButtons in the
+ * screen's fixed footer, tied to the form by `formId`.
  */
 export function PersonForm({
   draft,
   setDraft,
   onSave,
-  children,
+  formId,
 }: {
   draft: ProfileDraft;
   setDraft: (update: (d: ProfileDraft) => ProfileDraft) => void;
   onSave: (profile: PersonProfile) => Promise<ProfileErrors | void>;
-  children?: ReactNode;
+  /** The form's id, for the Save button in the screen's footer (FormButtons). */
+  formId: string;
 }) {
   const [errors, setErrors] = useState<ProfileErrors>({});
   const refs = { name: useRef<HTMLInputElement>(null), phone: useRef<HTMLInputElement>(null), email: useRef<HTMLInputElement>(null) };
@@ -106,7 +108,7 @@ export function PersonForm({
   );
 
   return (
-    <form noValidate onSubmit={(e) => void onSubmit(e)} className="flex flex-col gap-4">
+    <form id={formId} noValidate onSubmit={(e) => void onSubmit(e)} className="flex flex-col gap-4">
       {field("name", "Name", { autoComplete: "off" })}
       {field("nickname", optional("Nickname"), { autoComplete: "off" })}
       {field("phone", optional("Phone"), { type: "tel", autoComplete: "off" })}
@@ -122,15 +124,6 @@ export function PersonForm({
           onChange={(e) => set("note", e.target.value)}
           className={inputClass}
         />
-      </div>
-      <div className="flex flex-wrap gap-3">
-        <button
-          type="submit"
-          className="inline-flex min-h-11 items-center justify-center rounded-sm border border-primary bg-primary px-4 py-2 font-semibold text-on-primary hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-        >
-          Save profile
-        </button>
-        {children}
       </div>
     </form>
   );

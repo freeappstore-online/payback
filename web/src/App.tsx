@@ -31,8 +31,11 @@ const NAV: NavItem[] = [
 
 const currentUrl = () => window.location.pathname + window.location.search;
 
-/** The tabs and Add an IOU: fixed columns with a title row, whose own content scrolls (see TabPage). */
-const TAB_PAGES = new Set(["home", "people", "settled", "addIou"]);
+/**
+ * Every screen but Settings is a fixed column (TabPage): a title row, content that scrolls on its own,
+ * and on forms a footer. Settings is the SDK's ProfilePage, with its own heading, so the page area scrolls it.
+ */
+const SCROLLS_ITSELF = new Set(["settings"]);
 
 /**
  * The page area's height: exactly the space between the Shell's top bar (and
@@ -70,17 +73,40 @@ function usePageArea(url: string) {
     window.addEventListener("offline", later);
     // The Shell's frame changes size as it sets up its bottom tab bar (its padding makes room for it) and as the
     // header or offline banner change, so watch those too, and measure again once the first frame is drawn.
+    // Border boxes, so a padding change counts: on iPhone the safe-area insets can arrive after launch, growing the
+    // frame's bottom padding and the tab bar without changing their content size.
     const observer = new ResizeObserver(measure);
+    const watch = (target: Element | null | undefined) => target && observer.observe(target, { box: "border-box" });
+    // The body's content box, though: its height is fixed, and it's the top safe area (its padding) that changes.
     observer.observe(document.body);
     const main = el.closest("main");
-    for (const el of [document.querySelector("header"), main, main?.parentElement]) if (el) observer.observe(el);
+    const frame = main?.parentElement;
+    for (const target of [document.querySelector("header"), main, frame]) watch(target);
+    // The tab bar too, and again whenever the Shell adds or swaps it (it moves into the top bar from 1024px).
+    let tabBar = document.querySelector("nav[data-fas-bottom-nav]");
+    watch(tabBar);
+    const mutations = new MutationObserver(() => {
+      const now = document.querySelector("nav[data-fas-bottom-nav]");
+      if (now !== tabBar) {
+        tabBar = now;
+        watch(tabBar);
+      }
+      measure();
+    });
+    if (frame) mutations.observe(frame, { childList: true });
+    // Rotation, and iOS changing the visible area (its toolbar, the keyboard), don't always fire a window resize.
+    window.visualViewport?.addEventListener("resize", later);
+    window.addEventListener("orientationchange", later);
     const first = requestAnimationFrame(measure);
     return () => {
       window.removeEventListener("resize", measure);
       window.removeEventListener("online", later);
       window.removeEventListener("offline", later);
+      window.visualViewport?.removeEventListener("resize", later);
+      window.removeEventListener("orientationchange", later);
       cancelAnimationFrame(first);
       observer.disconnect();
+      mutations.disconnect();
     };
   }, [el]);
   // A new screen starts at its top (the area is shared by every screen).
@@ -125,7 +151,7 @@ export default function App() {
 
   const route = matchRoute(url.split("?")[0]);
   const area = usePageArea(url);
-  const tab = TAB_PAGES.has(route.page);
+  const tab = !SCROLLS_ITSELF.has(route.page);
 
   return (
     <Shell

@@ -78,8 +78,8 @@
   --primary: #7bdc93;
   --primary-hover: #5fcf7c;
   --on-primary: #0f3d1f;
-  /* Soft green rising from the bottom of the page into white. */
-  --page-bg: linear-gradient(to top, var(--accent-soft), var(--paper) 75%);
+  /* One flat page colour on every screen (the title row and tab bar use --panel). */
+  --page-bg: var(--paper);
   --scrim: rgba(0, 0, 0, 0.5);
   --accent-soft: #dcfce7;
   --accent-deep: #166534;

@@ -1,9 +1,10 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { EmptyState, PageHeader, ProgressBar, useDocumentTitle } from "@freeappstore/sdk/ui";
+import { EmptyState, ProgressBar, useDocumentTitle } from "@freeappstore/sdk/ui";
 import { ConfirmDialog } from "../components/dialogs";
 import { balanceTone } from "../components/person";
-import { type IouDraft, IouForm, draftFromIou } from "../components/IouForm";
-import { ActionButton, Actions, BackLink, IousPending, NavButton } from "../components/ui";
+import { FormButtons, type IouDraft, IouForm, draftFromIou } from "../components/IouForm";
+import { TabPage } from "../components/TabHeader";
+import { ActionButton, IousPending, NavButton, VisuallyHidden } from "../components/ui";
 import { formatDate, formatMoney, formatSigned, formatTime, iouLabel, personOf, signedAmount, signedOutstanding, todayIso } from "../lib/balances";
 import { AddToCalendarButton, GoogleCalendarLink, IosCalendarHelp, showCalendarOptions } from "../components/Calendar";
 import { icsFilename, nextDue } from "../lib/calendar";
@@ -18,8 +19,11 @@ import { DEFAULT_REMIND_AT, type Iou } from "../types/iou";
 
 const sameDraft = (a: IouDraft, b: IouDraft) => (Object.keys(a) as (keyof IouDraft)[]).every((k) => a[k] === b[k]);
 
+const FORM_ID = "edit-iou-form";
+
 export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigate; edit: RouteDraft<IouDraft> }) {
   const { state, reload, retry } = useIous();
+  const toHome = { href: ROUTES.home, to: "Home", onNavigate: navigate };
   const save = useIouSaver(reload);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const iou = state.status === "ready" ? state.ious.find((i) => i.id === id) : undefined;
@@ -40,17 +44,15 @@ export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigat
 
   if (state.status !== "ready") {
     return (
-      <>
-        <PageHeader title="IOU" />
+      <TabPage title="IOU" back={toHome}>
         <IousPending state={state} onRetry={retry} />
-      </>
+      </TabPage>
     );
   }
 
   if (!iou) {
     return (
-      <>
-        <PageHeader title="IOU not found" />
+      <TabPage title="IOU not found" back={toHome}>
         <EmptyState
           title="We couldn't find this IOU"
           message="It may have been deleted, or the link may be wrong."
@@ -60,7 +62,7 @@ export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigat
             </NavButton>
           }
         />
-      </>
+      </TabPage>
     );
   }
 
@@ -94,23 +96,31 @@ export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigat
 
   if (edit.draft) {
     return (
-      <>
-        <BackLink href={personHref} to={personName} onNavigate={navigate} />
-        <PageHeader title={iouLabel(iou)} />
-        <h2 id="edit-heading" tabIndex={-1} className="mb-3 text-lg font-semibold text-ink-strong focus:outline-none">
-          Edit this IOU
-        </h2>
+      <TabPage
+        title="Edit IOU"
+        // Back leaves the edit without saving, like Cancel: to this IOU's own page.
+        back={{ href: ROUTES.loan(iou.id), to: iouLabel(iou), onNavigate: stopEditing }}
+        footer={
+          <FormButtons formId={FORM_ID} submitLabel="Save changes">
+            <ActionButton onClick={stopEditing}>Cancel</ActionButton>
+          </FormButtons>
+        }
+      >
+        {/* Where focus lands on opening the form, so screen readers hear what it's for; the title row shows it. */}
+        <VisuallyHidden>
+          <h2 id="edit-heading" tabIndex={-1}>
+            Edit {iouLabel(iou)}
+          </h2>
+        </VisuallyHidden>
         <IouForm
           draft={edit.draft}
           setDraft={edit.update}
           people={state.people}
           onSave={saveEdit}
-          submitLabel="Save changes"
+          formId={FORM_ID}
           paidPayments={iou.interest?.paidPayments?.length ?? 0}
-        >
-          <ActionButton onClick={stopEditing}>Cancel</ActionButton>
-        </IouForm>
-      </>
+        />
+      </TabPage>
     );
   }
 
@@ -141,9 +151,7 @@ export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigat
   };
 
   return (
-    <>
-      <BackLink href={personHref} to={personName} onNavigate={navigate} />
-      <PageHeader title={iouLabel(iou)} />
+    <TabPage title={iouLabel(iou)} back={{ href: personHref, to: personName, onNavigate: navigate }}>
 
       <section aria-label="IOU details" className="rounded-lg border border-line bg-card p-5 shadow-sm">
         <p className="text-sm font-semibold text-muted">
@@ -288,12 +296,6 @@ export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigat
         </section>
       )}
 
-      <Actions>
-        <NavButton variant="link" href={personHref} onNavigate={navigate}>
-          Back to {personName}
-        </NavButton>
-      </Actions>
-
       <ConfirmDialog
         open={confirmingDelete}
         title="Delete this IOU?"
@@ -303,7 +305,7 @@ export function LoanPage({ id, navigate, edit }: { id: string; navigate: Navigat
         onConfirm={confirmDelete}
         onCancel={() => setConfirmingDelete(false)}
       />
-    </>
+    </TabPage>
   );
 }
 

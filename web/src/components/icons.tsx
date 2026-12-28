@@ -34,3 +34,6 @@ export const ChevronDownIcon = ({ className }: { className: string }) => (
     <path d="m6 9 6 6 6-6" />
   </svg>
 );
+
+/** A sub-screen's back button arrow. */
+export const ChevronLeftIcon = () => icon(<path d="m15 5-7 7 7 7" />);

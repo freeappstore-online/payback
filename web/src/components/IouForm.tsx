@@ -134,8 +134,9 @@ const choiceClass =
 
 /**
  * The IOU fields and their checks, shared by Add an IOU and the Loan page's Edit.
- * `onSave` gets checked values only after every check passes. `children` goes
- * beside the submit button (e.g. Cancel). `paidPayments` is how many of the
+ * `onSave` gets checked values only after every check passes. Its Save button is
+ * FormButtons, in the screen's fixed footer (outside the form, tied to it by
+ * `formId`), so it's always in view. `paidPayments` is how many of the
  * saved plan's payments are already paid, so editing can say what happens to them.
  */
 export function IouForm({
@@ -143,17 +144,16 @@ export function IouForm({
   setDraft,
   people,
   onSave,
-  submitLabel,
+  formId,
   paidPayments = 0,
-  children,
 }: {
   draft: IouDraft;
   setDraft: (update: (d: IouDraft) => IouDraft) => void;
   people: Person[];
   onSave: (fields: IouFields) => Promise<unknown>;
-  submitLabel: string;
+  /** The form's id, for the Save button in the screen's footer (see FormButtons). */
+  formId: string;
   paidPayments?: number;
-  children?: ReactNode;
 }) {
   const [errors, setErrors] = useState<Errors>({});
   const refs = {
@@ -280,7 +280,7 @@ export function IouForm({
     );
 
   return (
-    <form noValidate onSubmit={(e) => void onSubmit(e)} className="flex flex-col gap-4">
+    <form id={formId} noValidate onSubmit={(e) => void onSubmit(e)} className="flex flex-col gap-4">
       <fieldset className="min-w-0">
         <legend className="mb-1 font-semibold text-ink">Who owes whom?</legend>
         {/* Two equal halves; one above the other when large text doesn't leave room. */}
@@ -659,17 +659,30 @@ export function IouForm({
         </div>
       )}
 
-      {/* Equal and full width on phones (stacked at large text); natural width from 640px. */}
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-3 sm:flex sm:flex-wrap">
-        <button
-          type="submit"
-          className="inline-flex min-h-11 items-center justify-center rounded-sm border border-primary bg-primary px-4 py-2 font-semibold text-on-primary hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-        >
-          {submitLabel}
-        </button>
-        {children}
-      </div>
     </form>
+  );
+}
+
+/**
+ * Save and Cancel for a form, in its screen's fixed footer (TabPage `footer`), so
+ * they stay in view above the tab bar however long the form is. Save submits the
+ * form by id: it counts as the form's own submit button, so Enter in a field still
+ * saves. Equal halves at every width, so the footer stays one row tall; a long
+ * label wraps inside its button at large text sizes.
+ */
+export function FormButtons({ formId, submitLabel, children }: { formId: string; submitLabel: string; children: ReactNode }) {
+  return (
+    // Labels wrap between words only ("Save / changes"), with less padding on phones so a word fits at large text sizes.
+    <div className="grid grid-cols-2 gap-3 *:px-2 *:[overflow-wrap:normal] sm:flex sm:flex-wrap sm:*:px-4">
+      <button
+        type="submit"
+        form={formId}
+        className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-sm border border-primary bg-primary px-4 py-2 text-center font-semibold text-on-primary hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      >
+        {submitLabel}
+      </button>
+      {children}
+    </div>
   );
 }
 
