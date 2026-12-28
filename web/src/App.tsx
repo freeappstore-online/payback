@@ -6,7 +6,7 @@ import { matchRoute, ROUTES } from "./routes";
 import { HomePage } from "./pages/HomePage";
 import { PeoplePage, PeopleSearchButton } from "./pages/PeoplePage";
 import { SettledPage } from "./pages/SettledPage";
-import { HomeIcon, PeopleIcon, SettledIcon } from "./components/icons";
+import { HomeIcon, PeopleIcon, PlusIcon, SettledIcon } from "./components/icons";
 import type { IouDraft } from "./components/IouForm";
 import type { ProfileDraft } from "./components/PersonForm";
 import { useRouteDraft } from "./lib/useRouteDraft";
@@ -19,15 +19,40 @@ import { NotFoundPage } from "./pages/NotFoundPage";
 // One shared SDK instance (see fas.ts); re-exported for existing imports.
 export { fas };
 
-// The bottom tabs. With an icon each and no more than four, the Shell keeps
-// them all in the bar (no menu button). Settings isn't a tab: the Shell's
-// settings icon in the top right (always shown) opens it. Add an IOU, Person
-// and Loan are detail routes reached from buttons inside the screens.
+// The tabs, in the Shell's top bar (its default navPlacement, "top"): with an icon
+// each and no more than four, the Shell keeps them all in the bar on phones too,
+// as compact icon-over-word buttons (no menu button), the current one highlighted.
+// Settings isn't a tab: the Shell's settings icon in the top right opens it. Add IOU
+// is the + beside it (headerActions); Person and Loan are reached from the screens.
 const NAV: NavItem[] = [
   { label: "Home", href: ROUTES.home, title: "PayBack", icon: <HomeIcon /> },
   { label: "People", href: ROUTES.people, title: "People — PayBack", icon: <PeopleIcon /> },
   { label: "Settled", href: ROUTES.settled, title: "Settled — PayBack", icon: <SettledIcon /> },
 ];
+
+/**
+ * Add IOU, in the top bar beside the settings icon: a + in the accent colour, 44px.
+ * Fixed px like the Shell's own icons, so the top bar stays the same height at every text size.
+ */
+function AddIouButton({ navigate }: { navigate: (href: string) => void }) {
+  return (
+    <a
+      href={ROUTES.addIou}
+      aria-label="Add IOU"
+      title="Add IOU"
+      onClick={(e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+        e.preventDefault();
+        navigate(ROUTES.addIou);
+      }}
+      className="flex size-[44px] shrink-0 items-center justify-center rounded-full text-accent hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+    >
+      <span className="flex size-[32px] items-center justify-center rounded-full bg-accent text-paper">
+        <PlusIcon />
+      </span>
+    </a>
+  );
+}
 
 const currentUrl = () => window.location.pathname + window.location.search;
 
@@ -158,11 +183,15 @@ export default function App() {
       app={fas}
       appName="PayBack"
       nav={NAV}
-      // A bottom tab bar on phones and tablets (below 1024px); the top bar from 1024px up.
-      navPlacement="bottom"
+      // The tabs stay in the top bar at every width: navPlacement is left at its default, "top".
       onNavigate={navigate}
-      // Top-bar buttons beside the settings icon: search on the People tab.
-      headerActions={route.page === "people" && peopleSearchable ? <PeopleSearchButton /> : undefined}
+      // Top-bar buttons beside the settings icon: search on the People tab, and Add IOU everywhere but on its own screen.
+      headerActions={
+        <>
+          {route.page === "people" && peopleSearchable && <PeopleSearchButton />}
+          {route.page !== "addIou" && <AddIouButton navigate={navigate} />}
+        </>
+      }
       // PayBack's own Settings (reminders, backups) at /settings, built on the SDK's ProfilePage,
       // which already has theme and text size, so the top bar doesn't repeat them.
       profileHref={ROUTES.settings}
