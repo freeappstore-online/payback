@@ -11,9 +11,9 @@ import { useIous } from "../storage/useIous";
 
 
 /**
- * Home: the net balance and the people with something overdue or due within 7
- * days (Add IOU is the + in the top bar). Only as many people show as fit on the
- * screen, so Home never scrolls; "See all due" opens the People tab sorted Most urgent.
+ * Home: the net balance, Add IOU, and the people with something overdue or due
+ * within 7 days. Only as many people show as fit on the screen, so Home never
+ * scrolls; "See all" opens the People tab sorted Most urgent.
  */
 export function HomePage({ navigate }: { navigate: Navigate }) {
   // Read fresh on every visit to Home; totals are always derived, never stored.
@@ -45,7 +45,7 @@ export function HomePage({ navigate }: { navigate: Navigate }) {
 
   return (
     <TabPage title="PayBack">
-      {/* On a phone held sideways (short and wide), the balance sits beside the due list, so the list gets the full height. */}
+      {/* On a phone held sideways (short and wide), balance + Add IOU sit beside the due list, so the list gets the full height. */}
       <div className="[@media(max-height:480px)_and_(min-width:560px)]:grid [@media(max-height:480px)_and_(min-width:560px)]:grid-cols-2 [@media(max-height:480px)_and_(min-width:560px)]:items-start [@media(max-height:480px)_and_(min-width:560px)]:gap-4">
         <div>
           {/* Tighter on short screens (under 700px tall), so a due person or two still fits on a small phone. Spacing is in px:
@@ -67,6 +67,13 @@ export function HomePage({ navigate }: { navigate: Navigate }) {
             </div>
           </section>
 
+          {/* One way in: the form asks who owes whom. */}
+          <NavButton variant="primary" href={ROUTES.addIou} onNavigate={navigate} className="mt-[16px] min-h-12 w-full gap-2 text-base [@media(max-height:700px)]:mt-[8px]">
+            <span aria-hidden="true" className="text-xl leading-none">
+              +
+            </span>
+            Add IOU
+          </NavButton>
         </div>
 
         <DueOnHome people={duePeople} due={due} navigate={navigate} />
@@ -90,7 +97,7 @@ function roomBottom(region: HTMLElement) {
 
 /**
  * People with something overdue or due soon, most urgent first, cut to as many
- * rows as fit fully in Home's region, above the screen's bottom edge, with "See all due" under
+ * rows as fit fully in Home's region, above the screen's bottom edge, with "See all" under
  * them (also fully in view). Never a row cut in half: measured, then checked after
  * every render, so it follows the screen size, rotation and text size. The rest are
  * a tap away on the People tab.
@@ -137,7 +144,7 @@ function DueOnHome({ people, due, navigate }: { people: PersonBalance[]; due: Ma
     };
   }, [people.length]);
 
-  // The check after every render, before it's painted: if the last row or "See all due" still reaches past the room
+  // The check after every render, before it's painted: if the last row or "See all" still reaches past the room
   // (a taller row than any measured so far), drop a row and check again.
   useLayoutEffect(() => {
     const list = listRef.current;
@@ -169,7 +176,7 @@ function DueOnHome({ people, due, navigate }: { people: PersonBalance[]; due: Ma
           {fit < people.length && (
             <div ref={moreRef} className="mt-[12px]">
               <NavButton href={`${ROUTES.people}?sort=urgent`} onNavigate={navigate} className="w-full">
-                See all due ({people.length})
+                See all ({people.length})
               </NavButton>
             </div>
           )}

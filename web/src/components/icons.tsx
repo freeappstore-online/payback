@@ -38,5 +38,3 @@ export const ChevronDownIcon = ({ className }: { className: string }) => (
 /** A sub-screen's back button arrow. */
 export const ChevronLeftIcon = () => icon(<path d="m15 5-7 7 7 7" />);
 
-/** The top bar's Add IOU button. */
-export const PlusIcon = () => icon(<path d="M12 5v14M5 12h14" />);

@@ -20,7 +20,7 @@ const SORTS: { value: PeopleSort; label: string }[] = [
   { value: "urgent", label: "Most urgent" },
 ];
 function readSort(): PeopleSort {
-  // Home's "See all due" link asks for Most urgent with ?sort=urgent.
+  // Home's "See all" link asks for Most urgent with ?sort=urgent.
   const asked = new URLSearchParams(window.location.search).get("sort");
   if (SORTS.some((s) => s.value === asked)) {
     try {

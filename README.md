@@ -6,11 +6,11 @@ Live: https://payback.freeappstore.online
 
 ## Features
 
-- Navigation: the top bar holds the **Home**, **People** and **Settled** tabs (icon and name, current one highlighted), a **+** button that opens Add IOU from any screen, and the **Settings** gear. There is no bottom tab bar. Screens below a tab (a person, an IOU, Add IOU, editing) show a back button and the screen's title instead.
+- Navigation: the top bar holds the **Home**, **People** and **Settled** tabs on the left (icons on phones, icon and name on desktop, the current one on a soft accent tile) and the **Settings** gear on the right. There is no bottom tab bar. Screens below a tab (a person, an IOU, Add IOU, editing) show a back button and the screen's title instead.
 - Add an IOU: who, how much, the date, what it was for, and an optional longer note.
 - How it's paid back: the same amount, a different amount, or by instalments (monthly, with or without interest) with a payment schedule and preview.
 - Reminder dates with a time, shown as "Overdue" or "Due soon" badges.
-- Home: your net balance (with what you're owed and what you owe) and **Needs attention**: the people with something overdue or due in the next 7 days, most urgent first. Home never scrolls: it lists as many people as fit, and **See all due** opens the rest on the People tab. On first use, Home shows a welcome screen instead.
+- Home: your net balance (with what you're owed and what you owe), an **Add IOU** button, and **Needs attention**: the people with something overdue or due in the next 7 days, most urgent first. Home never scrolls: it lists as many people as fit, and **See all** opens the rest on the People tab. On first use, Home shows a welcome screen instead.
 - People tab: everyone with something still open, sorted by most owed, name or most urgent, with search (always shown with more than 6 people, otherwise from the search button in the top bar).
 - Settled tab: everyone with nothing left to pay, most recently settled first.
 - Person page: one net balance, "Settle all", and recent paid IOUs.
